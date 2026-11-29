@@ -11,14 +11,18 @@
   ],
   "type": "module",
   "exports": {
-    "./*": "./dist/features/*"
+    "./*": {
+      "types": "./dist/features/*/index.d.ts",
+      "import": "./dist/features/*/index.js"
+    }
   },
   "scripts": {
-    "build": "tsc && make",
+    "build": "tsc && node scripts/copy-types.mjs && make",
     "typecheck": "tsc --noEmit",
     "format": "pnpm format:oxfmt && pnpm format:clice",
     "format:oxfmt": "oxfmt . '!third_party/**'",
-    "format:clice": "find features -path '*/native/*' -type f \\( -name '*.cpp' -o -name '*.cc' -o -name '*.c' -o -name '*.h' -o -name '*.hpp' \\) -exec clice format --workspace . {} +"
+    "format:clice": "find features -path '*/native/*' -type f \\( -name '*.cpp' -o -name '*.cc' -o -name '*.c' -o -name '*.h' -o -name '*.hpp' \\) -exec clice format --workspace . {} +",
+    "test": "node --test test/*.test.js tests/*.test.mjs"
   },
   "dependencies": {
     "@inquirer/prompts": "^8.8.1",

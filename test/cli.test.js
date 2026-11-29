@@ -15,7 +15,7 @@ async function fixture(t) {
   await mkdir(project);
   await cp(resolve("dist/cli"), join(pkg, "dist", "cli"), { recursive: true });
   await writeFile(join(pkg, "package.json"), '{"type":"module"}');
-  await symlink(resolve("node_modules"), join(pkg, "node_modules"), "dir");
+  await symlink(resolve("node_modules"), join(pkg, "node_modules"), process.platform === "win32" ? "junction" : "dir");
   await writeFile(
     join(pkg, "dist", "native", "cvi", "libjsapi_dictpenlib_helloworld.so"),
     "native",

@@ -5,9 +5,9 @@
 ## 开始使用
 
 ```bash
-npm install dictpen-lib
-npx dictpen-lib configure // 选择你需要的功能
-npx dictpen-lib generate // 选择目标平台并生成二进制依赖
+pnpm add dictpen-lib
+pnpm exec dictpen-lib configure # 选择你需要的功能
+pnpm exec dictpen-lib generate # 选择目标平台并生成二进制依赖
 ```
 
 选择目标平台后，项目将自动把所需的二进制依赖复制到 `./libs/` 目录中。选择结果保存在项目根目录的 `dictpen-lib.json`。
@@ -15,8 +15,8 @@ npx dictpen-lib generate // 选择目标平台并生成二进制依赖
 也可以非交互式配置：
 
 ```sh
-npx dictpen-lib configure --features helloworld
-npx dictpen-lib generate --target cvi
+pnpm exec dictpen-lib configure --features helloworld
+pnpm exec dictpen-lib generate --target cvi
 ```
 
 多个功能使用逗号分隔；使用 `--features ""` 清空选择。构建缺失或目标不支持所选功能时，命令会报错。
@@ -28,9 +28,25 @@ import helloWorld from "dictpen-lib/helloworld";
 
 ## 功能
 
-提供以下功能：
+现有功能目录：
 
-- [ ] TODO
+| 目录 | 入口 | 内容 |
+|---|---|---|
+| `features/core` | `createPenSDK` / `createCore` / `createViewport` / `createPageScope` / `createFalconSDK` | 设备信息、布局、页面生命周期、内存 KV、诊断、时间 |
+| `features/storage` | `createData` / `hashBytes` | 应用私有逻辑卷、文件 CRUD、容量、临时文件、受限 SQLite |
+| `features/http` | `createNetwork` / `createFalconTransport` / `createDataDownloadStore` | 精确来源请求、下载/上传、WebSocket、资源更新 |
+| `features/camera` | `createCamera` | 相机端口的授权、取消和销毁外观 |
+| `features/media` | `createMedia` | 键盘、扫描、音视频、录音、剪贴板、提示音、事件 |
+| `features/power` | `createPower` | 0–100 的显式电量读取 |
+| `features/benchmark` | `createBenchmark` | 空白、内存、显式提交的回调间隔采样 |
+| `features/helloworld` | `helloWorld` | 原生模块最小示例 |
+
+纯 JS 功能不附带 `.so`；`configure` 选中它们时只生成配置，`generate` 只复制有原生实现的 feature。`features/<feature>/native/` 下的 C++ 模块按上文 Makefile 规则构建。公共 TypeScript 声明随 `tsc` 输出；`pnpm typecheck` 做严格检查。
+
+```ts
+import {createCamera} from "dictpen-lib/camera";
+import {createPenSDK} from "dictpen-lib/core";
+```
 
 ## 开发构建
 

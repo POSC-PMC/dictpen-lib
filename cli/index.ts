@@ -8,6 +8,7 @@ const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const configPath = resolve("dictpen-lib.json");
 const nativeRoot = join(packageRoot, "dist", "native");
 const libraryName = (feature: string) => `libjsapi_dictpenlib_${feature}.so`;
+const jsOnlyFeatures = new Set(["core", "storage", "http", "camera", "media", "power", "benchmark"]);
 
 async function directories(path: string): Promise<string[]> {
   try {
@@ -113,6 +114,7 @@ program
     const source = join(nativeRoot, target);
     const entries = await readdir(source, { withFileTypes: true });
     for (const feature of features) {
+      if (jsOnlyFeatures.has(feature)) continue;
       if (!entries.some((entry) => entry.name === libraryName(feature) && entry.isFile())) {
         throw new Error(`Missing native library for feature ${feature} on target ${target}.`);
       }
@@ -127,10 +129,13 @@ program
         await rm(join(destination, entry.name));
       }
     }
+    let copied = 0;
     for (const feature of features) {
+      if (jsOnlyFeatures.has(feature)) continue;
       await copyFile(join(source, libraryName(feature)), join(destination, libraryName(feature)));
+      copied++;
     }
-    console.log(`Generated ${features.length} libraries for ${target} in ./libs.`);
+    console.log(`Generated ${copied} native libraries for ${target} in ./libs.`);
   });
 
 try {

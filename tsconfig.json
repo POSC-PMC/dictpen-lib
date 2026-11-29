@@ -10,9 +10,13 @@
     "module": "nodenext",
     "target": "esnext",
     "types": ["node"],
+    "allowJs": true,
+    "checkJs": false,
     // For nodejs:
     // "lib": ["esnext"],
     // "types": ["node"],
+    "allowJs": true,
+    "checkJs": false,
     // and npm install -D @types/node
 
     // Other Outputs
@@ -41,6 +45,6 @@
     "moduleDetection": "force",
     "skipLibCheck": true
   },
-  "include": ["features/**/*.ts", "cli/**/*.ts"],
+  "include": ["features/**/*.ts", "features/**/*.js", "cli/**/*.ts"],
   "exclude": ["dist", "node_modules"]
 }
