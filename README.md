@@ -4,6 +4,8 @@
 
 ## 开始使用
 
+你需要在项目中使用 Node.js 20 或更高版本。不过更高版本下 aiot-vue-cli 可能无法工作，v20 是最好的选择。
+
 ```bash
 pnpm add dictpen-lib
 pnpm exec dictpen-lib configure # 选择你需要的功能
@@ -19,7 +21,8 @@ pnpm exec dictpen-lib configure --features helloworld
 pnpm exec dictpen-lib generate --target cvi
 ```
 
-多个功能使用逗号分隔；使用 `--features ""` 清空选择。构建缺失或目标不支持所选功能时，命令会报错。
+多个功能使用逗号分隔；使用 `--features ""` 清空选择。
+
 然后在项目中导入：
 
 ```ts

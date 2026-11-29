@@ -1,3 +1,5 @@
 {
-  "features": ["helloworld"]
+  "features": [
+    "helloworld"
+  ]
 }

@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 import { checkbox, select } from "@inquirer/prompts";
 import { Command } from "commander";
 import { copyFile, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
