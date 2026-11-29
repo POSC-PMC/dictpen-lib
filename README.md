@@ -42,6 +42,7 @@ import helloWorld from "dictpen-lib/helloworld";
 | `features/media` | `createMedia` | 键盘、扫描、音视频、录音、剪贴板、提示音、事件 |
 | `features/power` | `createPower` | 0–100 的显式电量读取 |
 | `features/benchmark` | `createBenchmark` | 空白、内存、显式提交的回调间隔采样 |
+| `features/pm` | `createPermissions` | 权限状态查询、申请、审计事件（需要设备上的权限服务） |
 | `features/helloworld` | `helloWorld` | 原生模块最小示例 |
 
 纯 JS 功能不附带 `.so`；`configure` 选中它们时只生成配置，`generate` 只复制有原生实现的 feature。`features/<feature>/native/` 下的 C++ 模块按上文 Makefile 规则构建。公共 TypeScript 声明随 `tsc` 输出；`pnpm typecheck` 做严格检查。
