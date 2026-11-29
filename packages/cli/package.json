@@ -1,0 +1,8 @@
+{
+  "name": "@dictpen/cli",
+  "version": "0.1.0",
+  "private": true,
+  "description": "离线构建与校验 Falcon x7p 应用",
+  "bin": { "pensdk": "bin/pensdk.cjs" },
+  "engines": { "node": ">=18" }
+}

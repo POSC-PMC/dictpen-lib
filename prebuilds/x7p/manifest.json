@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "platform": "x7p",
+  "module": "pensdk_native",
+  "file": "libjsapi_pensdk.so",
+  "sha256": "4350be7041dccca0e46d221c38d60fec00015b81094caa4af3a633eeafea6bc8",
+  "size": 4584,
+  "abi": "aarch64-linux-gnu",
+  "elf": {
+    "class": "ELF64",
+    "endianness": "little",
+    "machine": "AArch64",
+    "type": "ET_DYN",
+    "osAbi": "System V"
+  },
+  "entrypoint": "custom_init_jsapis",
+  "exports": [
+    "default",
+    "challenge"
+  ],
+  "build": {
+    "compiler": "Zig 0.17.1",
+    "headerSha256": {
+      "quickjs/quickjs.h": "34f40021c79fe0ec3834137c46686fc772679adcf88195f5de68aa1949382cae",
+      "jsmodules/JSCModuleExtension.h": "647af371a6784681f2fdcfb350fd448bca1365cdb5642fce8635690421e09ee6"
+    }
+  },
+  "deviceVerified": false
+}

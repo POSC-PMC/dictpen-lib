@@ -1,0 +1,18 @@
+{
+  "observed": "2026-11-29", "model": "X7P", "reportedModel": "IoT Miniapp", "falcon": "1.6.3", "api": 1, "screen": [936,280],
+  "appid": "8002936112900041", "version": "0.1.0", "amrSha256": "951c2561c27777e1f970c1ba6ef425303e4e1c52e942dd18d33f9823f29d2d9d",
+  "source": "Values transcribed from four fresh screen captures. No matching console result markers in this run's filtered host log.",
+  "networkChecks": {"wifi":"down","ipv4DefaultRoutes":0,"ipv6DefaultRoutes":0},
+  "native": {"runId":"mx19915b-1","input":625101583,"expectedOnPC":2136312046,"returned":2136312046,"capture":"01-index.png"},
+  "battery": {"runId":"mx1bin5t","returnedPercent":100,"sysfsBefore":100,"sysfsAfter":100,"capture":"02-power.png"},
+  "performance": {"metric":"interval between timer callbacks, not storage-call duration","targetIntervalMs":16,"runId":"mx1bjvre","capture":"03-perf.png",
+    "blank":{"samples":24,"p50Ms":17,"p95Ms":17,"maxMs":17,"sdkReads":0,"sdkWrites":0},
+    "memory":{"samples":24,"p50Ms":17,"p95Ms":17,"maxMs":19,"sdkReads":0,"sdkWrites":0}},
+  "commit": {"runId":"mx1blp9b","samples":1,"timerIntervalMs":16,"sdkReadsInWindow":0,"sdkWritesInWindow":1,"key":"pensdk.benchmark","value":"0","immediateReadback":true,"coldRestartReadbackTested":false,"capture":"04-commit.png"},
+  "captureSha256": {
+    "01-index.png":"fc458ebb5b6cc114bf762df49368939ec019a92f7b2ad648764b46d058b13976",
+    "02-power.png":"570dcd61b9b7413b47f3e2534633a706e1c9fed94c55118e8190ba890f49af53",
+    "03-perf.png":"eb4a7abc7dc4dfff76b7e006cd9891710a46f0987665ff3a8f7a3ae4efd281c9",
+    "04-commit.png":"fb2d9d6db9ce864b6bac890d9c040ab0545a3dcdf62ed4f9b10fbe2475533d7a"
+  }
+}

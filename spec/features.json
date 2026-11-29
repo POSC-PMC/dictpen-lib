@@ -1,0 +1,1069 @@
+{
+  "schemaVersion": 1,
+  "workbook": "feature 往下列.xlsx",
+  "sheet": "工作表1",
+  "principles": [
+    {
+      "cell": "A1",
+      "text": "只做可在任意词典笔上运行的通用组件，不依赖任何与系统强相关的组件．权限管理相关另开项目．",
+      "noteCell": "B1",
+      "note": "",
+      "implementation": "policy",
+      "api": [
+        "sdk.supports"
+      ],
+      "detail": "公共层与机型后端分离；通用是设计目标，不是所有笔均支持全部方法。全局权限管理另项。",
+      "backend": "纯 JS 核心；可选机型适配域。",
+      "permission": "初始化和探测不索取设备权限。",
+      "disk": "探测不触盘；各方法标明显式 I/O。",
+      "acceptance": "用空宿主启动，未注入的硬件方法不报告可用；打包清单不含系统管理组件。",
+      "x7p": "not-applicable",
+      "evidence": []
+    },
+    {
+      "cell": "A2",
+      "text": "API 标准争取对标 NodeJS．",
+      "noteCell": "B2",
+      "note": "",
+      "implementation": "policy",
+      "api": [
+        "data.readFile",
+        "data.writeFile"
+      ],
+      "detail": "采用 Node 风格命名、Promise 和错误码；不声称兼容 Node 运行时、路径或全部重载。",
+      "backend": "SDK JS 与显式注入的宿主。",
+      "permission": "Node 命名不授予系统访问。",
+      "disk": "显式文件读写有 I/O。",
+      "acceptance": "用同一调用在主机与目标应用读写 UTF-8；绝对/越界路径均拒绝。",
+      "x7p": "not-applicable",
+      "evidence": []
+    }
+  ],
+  "features": [
+    {
+      "cell": "A4",
+      "text": "摄像头调用",
+      "noteCell": "B4",
+      "note": "",
+      "implementation": "partial",
+      "api": [
+        "media.camera.capture"
+      ],
+      "detail": "一次拍摄返回限长 JPEG/PNG 字节；已有授权、超时、独占包装，未绑定 X7P 摄像头驱动。",
+      "backend": "需实现取消并释放硬件的 ports.camera.capture，不以测试图片替代。",
+      "permission": "当前用户动作且 authorize('camera') 同意。",
+      "disk": "SDK 返回字节不保存图片；宿主缓存行为待核实。",
+      "acceptance": "拒权时硬件调用为零；获准后拍摄本次随机印记，核对图像内容、超时/卸载释放。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A5",
+      "text": "扫描文字",
+      "noteCell": "B5",
+      "note": "",
+      "implementation": "partial",
+      "api": [
+        "media.scanner.subscribe"
+      ],
+      "detail": "订阅识别后的文本、可退订；不是 OCR 引擎，不代表能从原始帧识字。",
+      "backend": "需可信 ports.scanner.onText/offText 与该机型真实 OCR 来源。",
+      "permission": "当前用户动作且 scan-text 明示授权。",
+      "disk": "文本事件仅入内存，不逐帧写盘。",
+      "acceptance": "扫描含本次随机词的卡片，核对返回文字非预置；退订/拒权后无回调。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A6",
+      "text": "fs",
+      "noteCell": "B6",
+      "note": "",
+      "implementation": "partial",
+      "api": [
+        "data.readFile",
+        "data.writeFile",
+        "data.mkdir",
+        "data.readdir",
+        "data.stat",
+        "data.rm"
+      ],
+      "detail": "应用私有逻辑文件系统，不是原生 POSIX 路径或完整 Node fs。",
+      "backend": "应用 storage 的 getStorageKeys/getStorage/setStorage，隔离和容量待目标验证。 Falcon 组合入口将 jsapi.storage.getStorageInfo/getStorage/setStorage 适配到该契约。",
+      "permission": "仅应用自有卷。",
+      "disk": "显式访问读取卷，内容改变时提交卷。",
+      "acceptance": "创建目录、写二进制、重开后读取；拒绝绝对路径且不访问其他应用。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A7",
+      "text": "http/https/websocket",
+      "noteCell": "B7",
+      "note": "这个a系列我有现成的",
+      "implementation": "partial",
+      "api": [
+        "network.request",
+        "network.connectWebSocket"
+      ],
+      "detail": "HTTP/HTTPS 请求与 WebSocket 独立适配。Falcon 读取明确的 statusCode、headers、data，不从裸字节推断状态、Range 或 WebSocket；不使用 B7 的 A 系列库。",
+      "backend": "Falcon jsapi.http.request 仅在宿主已确认禁止重定向时绑定；WebSocket 另需 transport.openSocket。",
+      "permission": "精确协议/来源，发送用户数据要授权。",
+      "disk": "请求体、结果和连接在内存；不自动写文件。",
+      "acceptance": "分别检验 HTTP/HTTPS 返回与 WS 收发/关闭；无 socket 或越域不得假连接。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A8",
+      "text": "sqlite",
+      "noteCell": "B8",
+      "note": "",
+      "implementation": "partial",
+      "api": [
+        "data.openDatabase"
+      ],
+      "detail": "结构化建表、参数绑定与增删改查；不是任意 SQL。具名持久库须有隔离后端。",
+      "backend": "内存库须 sqliteMemory 及 sqlite3.Database；具名库须 openPrivateDatabase。",
+      "permission": "只接受 :memory: 或应用私有库名。",
+      "disk": "内存库不以路径建库；具名库可能写盘。",
+      "acceptance": "在实际引擎插入带引号文本并读回、更新、删除；重开具名库验持久性，拒绝越界库名。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A9",
+      "text": "键盘",
+      "noteCell": "B9",
+      "note": "",
+      "implementation": "code",
+      "api": [
+        "media.keyboard.open"
+      ],
+      "detail": "打开宿主编辑器并返回一次输入会话；不注入系统按键。",
+      "backend": "Global.startTextEdit/closeTextEdit 与可退订的 textEditFinished 信号或 Falcon 事件。",
+      "permission": "限定当前用户动作。",
+      "disk": "SDK 不保存输入，宿主输入法历史由固件决定。",
+      "acceptance": "手动打开键盘、编辑并确认，核对输入内容；取消不返回伪文本，退场后释放会话。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A10",
+      "text": "视频播放",
+      "noteCell": "B10",
+      "note": "",
+      "implementation": "partial",
+      "api": [
+        "media.video.open"
+      ],
+      "detail": "本地视频按矩形打开，句柄显式 start/close；暂停需可选方法。未实测解码格式或帧率。",
+      "backend": "mplayer.open/close 控制打开与释放；能否播放看独立的 start 方法，暂停另需 pause。",
+      "permission": "只向可信宿主传应用有权读取的媒体资源。",
+      "disk": "播放本地文件由宿主读盘；状态/控制不写日志。",
+      "acceptance": "播放获准的随包短片，核对真实画面、矩形与结束/关闭；无暂停后端报不支持。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A11",
+      "text": "音频播放",
+      "noteCell": "B11",
+      "note": "",
+      "implementation": "code",
+      "api": [
+        "media.audio.play"
+      ],
+      "detail": "原表首个播放项：启动媒体会话并可关闭。MPP 限本地 MP3；不以调用返回代替实际发声。",
+      "backend": "smta.play/stop 或 mppAudio.open/play/close。",
+      "permission": "只播放获准的示例音轨；远端资源另需网络策略。",
+      "disk": "本地音轨由宿主读取，SDK 不逐帧写盘。",
+      "acceptance": "播放含本次标记的本地测试音并实际听辨；关闭停止发声，释放后可再开。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A13",
+      "text": "机型Profile配置",
+      "noteCell": "B13",
+      "note": "不同机型屏幕、摄像头、ABI、系统能力配置",
+      "implementation": "partial",
+      "api": [
+        "sdk.device.info",
+        "sdk.supports"
+      ],
+      "detail": "X7P 有独立 profile；运行时报告已知机型、Falcon/API、屏幕。未知固件参数/摄像头配置不推断。",
+      "backend": "profiles/x7p.json 与 Falcon env，两者证据不同。",
+      "permission": "读取最少非用户设备字段。",
+      "disk": "info 读取内存对象，不扫描系统文件。",
+      "acceptance": "比对指定设备报告与 profile，未知字段留空；其他机型不继承本机标定。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A14",
+      "text": "UI比例适配",
+      "noteCell": "B14",
+      "note": "不同屏幕尺寸下布局、字号、间距、图片比例自动适配",
+      "implementation": "partial",
+      "api": [
+        "sdk.layout.viewport",
+        "viewport.toScreen",
+        "viewport.fromScreen"
+      ],
+      "detail": "等比居中；字号、间距、图片需页面实际采用 scale，不自动改写组件样式。",
+      "backend": "JS 尺寸换算；应用给出有效屏区与设计尺寸。",
+      "permission": "无设备权限。",
+      "disk": "内存计算。",
+      "acceptance": "在两种宽高比量测中心、宽高比、字号和间距；留白点击返回 null。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A15",
+      "text": "屏幕方向适配",
+      "noteCell": "B15",
+      "note": "横屏/竖屏切换，布局不拉伸、不闪烁",
+      "implementation": "partial",
+      "api": [
+        "sdk.layout.viewport"
+      ],
+      "detail": "尺寸变化时可重建等比布局并取得 orientation；不强制旋屏，也无无闪烁实机证据。",
+      "backend": "纯 JS；宿主须提供尺寸变化与重排。",
+      "permission": "不操纵全局显示方向。",
+      "disk": "重算不触盘。",
+      "acceptance": "互换宽高后原比例不变；真机切换另验不伸缩、不闪烁。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A16",
+      "text": "触控坐标转换",
+      "noteCell": "B16",
+      "note": "逻辑坐标、物理坐标、旋转后坐标转换",
+      "implementation": "code",
+      "api": [
+        "viewport.toScreen",
+        "viewport.fromScreen",
+        "viewport.toRaw"
+      ],
+      "detail": "逻辑↔屏幕与屏幕到已标定原始坐标；不注入触摸事件。",
+      "backend": "纯 JS，须提供本单元可逆标定矩阵。",
+      "permission": "只计算坐标。",
+      "disk": "内存运算。",
+      "acceptance": "用中心和四边内点比对实测点，检查留白、越界及未标定时 ENOTSUP。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A17",
+      "text": "文件读写",
+      "noteCell": "B17",
+      "note": "创建、读取、写入、追加、删除、重命名文件",
+      "implementation": "code",
+      "api": [
+        "data.writeFile",
+        "data.readFile",
+        "data.appendFile",
+        "data.rename",
+        "data.rm"
+      ],
+      "detail": "文本和字节创建、读写、追加、重命名和删除。",
+      "backend": "应用 storage 私有卷。",
+      "permission": "仅本应用相对路径。",
+      "disk": "读取会访问存储，改动显式提交卷。",
+      "acceptance": "写入/追加中文和二进制，改名、重开读取再删除；并发追加不丢更新。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A18",
+      "text": "目录管理",
+      "noteCell": "B18",
+      "note": "目录创建、遍历、查询文件列表",
+      "implementation": "code",
+      "api": [
+        "data.mkdir",
+        "data.readdir",
+        "data.exists",
+        "data.stat"
+      ],
+      "detail": "创建目录、普通/递归枚举与存在性判断。",
+      "backend": "应用 storage 私有卷。",
+      "permission": "只在逻辑卷内遍历。",
+      "disk": "列目录读卷，建目录可能提交卷。",
+      "acceptance": "建两层目录核对普通与递归结果，文件当目录和越界应报错。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A19",
+      "text": "文件信息查询",
+      "noteCell": "B19",
+      "note": "获取文件大小、路径、修改时间、MD5/SHA256",
+      "implementation": "code",
+      "api": [
+        "data.stat",
+        "data.checksum",
+        "data.verify"
+      ],
+      "detail": "返回逻辑路径、字节数、毫秒 mtime、类型；支持 MD5 和 SHA-256，摘要不是签名。",
+      "backend": "卷元数据与 JS 摘要实现。",
+      "permission": "只读本应用文件。",
+      "disk": "显式读卷，不自动写索引。",
+      "acceptance": "以跨块字节向量比对独立摘要；改一字节校验应失败，核对大小和 mtime。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A20",
+      "text": "临时文件管理",
+      "noteCell": "B20",
+      "note": "临时文件创建、过期清理、会话缓存回收",
+      "implementation": "code",
+      "api": [
+        "data.createTempFile",
+        "data.purgeExpired",
+        "data.cleanupSession"
+      ],
+      "detail": "临时名称、TTL、会话归属；需调用清理，不保证崩溃时立即回收。",
+      "backend": "应用 storage 私有卷 tmp。",
+      "permission": "只清理受管理条目，不清系统 tmp。",
+      "disk": "创建、删除均显式存储操作。",
+      "acceptance": "两个会话各建临时文件，清理一个保留另一个；到期清理不影响正式文件。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A21",
+      "text": "存储容量检查",
+      "noteCell": "B21",
+      "note": "写入前检查剩余空间，空间不足时提示",
+      "implementation": "partial",
+      "api": [
+        "data.capacity",
+        "data.writeFile"
+      ],
+      "detail": "写入校验卷配额；物理盘采样可选，不用逻辑数代替。空间不足返回 ENOSPC，提示交给应用。",
+      "backend": "应用 storage；物理容量另需 host.disk.capacity。",
+      "permission": "只读容量数值，不扫描用户文件。",
+      "disk": "查卷可能读存储，增长提交前可查盘。",
+      "acceptance": "在受控配额边界写入，超限不破坏旧文件；无物理后端查 disk 应 ENOTSUP。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A22",
+      "text": "文件上传任务",
+      "noteCell": "B22",
+      "note": "支持文件上传、进度回调、失败重试",
+      "implementation": "partial",
+      "api": [
+        "network.upload",
+        "data.readFile"
+      ],
+      "detail": "从私有卷显式取字节再上传；任务报告进度并有限重试，不把本地路径交给远端。",
+      "backend": "幂等 uploadChunk、授权回调及 SHA-256；没有通用的 X7P 上传服务。",
+      "permission": "按数据量、用途和目标显式授权。",
+      "disk": "读源文件显式 I/O；分块回调不写盘。",
+      "acceptance": "用获准的小文件检查进度与失败重试；拒权时对端接收零字节。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A23",
+      "text": "断点续传",
+      "noteCell": "B23",
+      "note": "大文件断点续传、暂停、恢复、取消",
+      "implementation": "partial",
+      "api": [
+        "network.download",
+        "network.upload"
+      ],
+      "detail": "句柄可暂停、恢复、取消；按确认偏移续传，仅限实例生命周期与字节上限，不是跨重启大文件续传。",
+      "backend": "下载需 206 和 Content-Range；上传需 uploadId/offset 幂等确认。",
+      "permission": "仅白名单对端，上传另需明确授权。",
+      "disk": "断点和分块在内存，不写检查点。",
+      "acceptance": "分块中断后从已确认偏移继续、比对最终摘要；错误 Range 须拒绝，取消后迟到结果无效。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A24",
+      "text": "上传任务队列",
+      "noteCell": "B24",
+      "note": "多任务排队、任务优先级、旧任务失效处理",
+      "implementation": "code",
+      "api": [
+        "network.upload"
+      ],
+      "detail": "队列按优先级、同级 FIFO、TTL 和并发上限调度；已取消任务不会复活。",
+      "backend": "JS 调度器；执行需 uploadChunk；离线感知需 networkState。",
+      "permission": "队列不绕过各上传任务的授权。",
+      "disk": "等待队列在内存，退出即失效。",
+      "acceptance": "离线入队不同优先级和同级任务，取消一个、令另一个过期；恢复后核对次序，满队列拒绝。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A25",
+      "text": "上传结果校验",
+      "noteCell": "B25",
+      "note": "上传完成后返回路径、大小、校验值",
+      "implementation": "code",
+      "api": [
+        "network.upload"
+      ],
+      "detail": "最终回执必须含安全相对路径、正确大小和与本地一致的 SHA-256，不在设备生成该路径。",
+      "backend": "uploadChunk 最终 offset/receipt 与 SHA-256（SDK 算法或可信注入）。",
+      "permission": "只收本次授权任务回执，不按回执读写系统。",
+      "disk": "摘要与回执在内存。",
+      "acceptance": "分别篡改路径、字节数和摘要，均不得成功；合法回执含三者且与源一致。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A26",
+      "text": "文件下载任务",
+      "noteCell": "B26",
+      "note": "支持下载、进度回调、超时控制、失败重试",
+      "implementation": "partial",
+      "api": [
+        "network.download"
+      ],
+      "detail": "下载到有界内存；有进度、超时和有限重试，不会自行写入用户文件。",
+      "backend": "需 HTTP 状态与摘要；分块还需 Range，裸字节响应不够。",
+      "permission": "精确允许来源和大小上限。",
+      "disk": "下载和进度默认无磁盘写入。",
+      "acceptance": "一次临时失败后返回正确数据，核对重试预算、进度、超时；错摘要不发布。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A27",
+      "text": "下载临时目录",
+      "noteCell": "B27",
+      "note": "下载文件先放tmp，校验后迁移到data目录",
+      "implementation": "code",
+      "api": [
+        "network.saveDownload",
+        "data.createTempFile",
+        "data.promoteTemp",
+        "data.saveVerified"
+      ],
+      "detail": "仅显式保存时写临时、重读校验、排他迁移；可用 createDataDownloadStore 连接私有卷。data.saveVerified 另提供按摘要获取、暂存与迁移。",
+      "backend": "network.js 导出 createDataDownloadStore(appId,data)，把 createTemp/read/promote/discard 桥接到本应用 tmp 和 data/。自定义 store 须保证相同的排他提交语义。",
+      "permission": "只用应用私有目标，拒绝远端路径或其他实例句柄。",
+      "disk": "显式写临时、重读再提交，进度回调不写盘。",
+      "acceptance": "篡改临时内容不得发布正式文件；合法摘要迁移后可读，已有目标不被替换。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A28",
+      "text": "安装包校验",
+      "noteCell": "B28",
+      "note": "安装包MD5/SHA256校验，损坏自动重下",
+      "implementation": "partial",
+      "api": [
+        "data.verify",
+        "network.download",
+        "network.getInstallHandoff",
+        "data.saveVerified"
+      ],
+      "detail": "私有卷验 MD5/SHA-256；下载按 SHA-256 与预算重试。整包描述只交接，不自动获取或安装；MD5 不作信任凭据。saveVerified 仅在摘要不匹配时重新调用调用方提供的字节源。",
+      "backend": "应用卷、带状态传输、受信清单；整包处理交给获授权方。",
+      "permission": "不要求安装权限，不以摘要代替来源授权。",
+      "disk": "下载先入内存；卷文件校验显式读盘。",
+      "acceptance": "用损坏字节验有限重下，耗尽后报错；交接 AMR 描述时不得获取或安装整包。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A29",
+      "text": "系统输入法调用",
+      "noteCell": "B29",
+      "note": "唤起系统输入法，输入文本、数字、英文、中文",
+      "implementation": "partial",
+      "api": [
+        "media.keyboard.open"
+      ],
+      "detail": "支持文本、中英偏好与符号；数字模式必须经配置确认，未确认则 ENOTSUP。",
+      "backend": "Global 编辑器及完成事件；数字需 bindings.numberKeyboard=true。",
+      "permission": "需当前用户动作，不冒充输入法授权。",
+      "disk": "输入在内存，宿主行为另计。",
+      "acceptance": "依次输入中、英、数字及普通文本；不支持数字模式时应拒绝而非退回错键盘。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A30",
+      "text": "输入会话管理",
+      "noteCell": "B30",
+      "note": "统一打开、关闭、销毁输入会话，避免泄漏",
+      "implementation": "code",
+      "api": [
+        "media.keyboard.open",
+        "media.dispose"
+      ],
+      "detail": "会话返回 result/close/destroy，处理超时、独占、页面关闭和迟到结果。",
+      "backend": "Global 启闭编辑器与成对事件订阅/注销。",
+      "permission": "仅能关闭自己的输入会话。",
+      "disk": "定时器/回调在内存，不把会话写文件。",
+      "acceptance": "并发打开应 EBUSY，分别确认、取消、超时、销毁后核对监听数恢复且旧结果不生效。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A31",
+      "text": "输入结果统一回调",
+      "noteCell": "B31",
+      "note": "兼容不同固件返回格式，统一结果结构",
+      "implementation": "partial",
+      "api": [
+        "media.keyboard.open"
+      ],
+      "detail": "把已知字符串/对象/JSON 结果归一为 confirmed+text 或 cancelled；未识别的固件变体不推断。",
+      "backend": "textEditFinished 信号或 Falcon 事件以及可选 uuid。",
+      "permission": "只收当前会话输入，不记录正文。",
+      "disk": "解析与去重在内存。",
+      "acceptance": "用不同已知封装确认同一文本，另验空串、取消、其他 UUID、重复/迟到事件只结算一次。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A32",
+      "text": "输入参数配置",
+      "noteCell": "B32",
+      "note": "初始文本、占位符、最大长度、键盘类型",
+      "implementation": "code",
+      "api": [
+        "media.keyboard.open"
+      ],
+      "detail": "支持 initialText、placeholder、maxLength、keyboardType，检查类型与范围；数字需机型明确支持。",
+      "backend": "Global.startTextEdit 的序列化配置，数字需显式 profile 能力。",
+      "permission": "只使用用户主动打开的编辑器。",
+      "disk": "构造参数不触盘。",
+      "acceptance": "核对编辑初值和占位符可见，短边界长度可确认、超限失败；不支持的键盘类型拒绝。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A33",
+      "text": "请求超时与重试",
+      "noteCell": "B33",
+      "note": "超时控制、有限重试、弱网队列处理",
+      "implementation": "code",
+      "api": [
+        "network.request",
+        "network.download",
+        "network.upload"
+      ],
+      "detail": "GET 有超时和有限重试，POST 不重放；文件任务可排离线队列并过期。",
+      "backend": "可信传输；离线队列状态需显式 networkState。",
+      "permission": "只向允许目标重试，写操作需授权。",
+      "disk": "计时、预算、等待队列在内存。",
+      "acceptance": "挂起适配器触发 ETIMEDOUT；检查 GET 次数上限、POST 不重试及离线任务到期。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A34",
+      "text": "请求头统一管理",
+      "noteCell": "B34",
+      "note": "认证头、Token、设备信息统一注入",
+      "implementation": "code",
+      "api": [
+        "network.request"
+      ],
+      "detail": "headersFor 按校验过的 origin 注入可信头；不主动采集设备身份或生成 Token。",
+      "backend": "宿主按 origin 提供许可头与请求适配器。",
+      "permission": "只向精确来源发头，拒受限头及控制字符。",
+      "disk": "头驻内存，不写日志文件。",
+      "acceptance": "两 origin 使用不同凭据；非白名单不调用注入器；含换行的头被拒。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A35",
+      "text": "网络状态监听",
+      "noteCell": "B35",
+      "note": "监听网络变化，离线/在线状态回调",
+      "implementation": "partial",
+      "api": [
+        "network.onNetworkChange",
+        "media.network.onChange"
+      ],
+      "detail": "network 域订阅注入的在线/离线源；media 域可订阅 Wi-Fi 连接/断开。可退订，无源不伪造状态；Wi-Fi 连接不等于外网可达。",
+      "backend": "需 networkState.isOnline/subscribe；目标固件事件源待验。 另有 Wi-Fi on/off 转 connected/disconnected 的媒体适配；Wi-Fi 连接不证明外网可达。",
+      "permission": "仅读网络状态，不读 Wi-Fi 密钥。",
+      "disk": "内存事件，不轮询文件。",
+      "acceptance": "断开/恢复获准的测试连接，各收到一次；退订无事件，无源报 ENOTSUP。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A36",
+      "text": "下载与上传请求",
+      "noteCell": "B36",
+      "note": "统一文件类网络任务封装",
+      "implementation": "code",
+      "api": [
+        "network.download",
+        "network.upload",
+        "network.saveDownload"
+      ],
+      "detail": "上下行共享任务模型；上传输入字节，下载成功后可显式保存，不开放任意系统路径。",
+      "backend": "带状态 HTTP 与幂等上传协议；持久化需私有 downloadStore。",
+      "permission": "下载限来源，上传还需用途授权。",
+      "disk": "任务在内存，读文件与保存分别显式 I/O。",
+      "acceptance": "完成上、下载各一项校验字节，再取消一对任务；未保存时磁盘写数为零。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A37",
+      "text": "音频播放",
+      "noteCell": "B37",
+      "note": "播放本地/在线音频，状态回调",
+      "implementation": "partial",
+      "api": [
+        "media.audio.play",
+        "media.audio.onState"
+      ],
+      "detail": "原表第二个播放项另验本地、在线和状态。smta 可尝试 HTTP(S)，MPP 仅本地 MP3；不制造状态。",
+      "backend": "smta.play/stop 与状态事件 on/off；MPP 不代替在线/事件后端。",
+      "permission": "在线源须另经应用授权策略，不假设 media 使用 network 域的白名单。",
+      "disk": "本地读文件、在线流/缓存由宿主决定；状态回调不写盘。",
+      "acceptance": "分别实际播放本地与获准测试流并听辨，核对 start/finish 等真实回调，退订后无事件。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A38",
+      "text": "录音能力",
+      "noteCell": "B38",
+      "note": "录音、权限校验、格式适配、文件输出",
+      "implementation": "partial",
+      "api": [
+        "media.recorder.start"
+      ],
+      "detail": "授权后启动有时间上限的录音；显式 stop 核验格式/文件名，cancel/卸载不提交。仅有适配包装。",
+      "backend": "需 ports.recorder.start/stop/cancel 及可信私有输出后端，各格式待实录。",
+      "permission": "当前用户动作与 microphone 明示授权。",
+      "disk": "文件输出由后端负责，stop 提交，回调不写临时消息。",
+      "acceptance": "现场录制指定短语，stop 后在授权范围回放；拒权零采集、cancel 不发布文件。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A39",
+      "text": "音频通道切换",
+      "noteCell": "B39",
+      "note": "外放/耳机通道切换",
+      "implementation": "partial",
+      "api": [
+        "media.audio.setOutput"
+      ],
+      "detail": "限定 speaker/headphones；没有可信通道切换后端不能声称已切换。",
+      "backend": "需 ports.audio.setOutput，并由机型适配验证路由。",
+      "permission": "当前用户动作及 audio-output 明示授权。",
+      "disk": "SDK 不保存或修改系统设置文件；硬件路由由后端执行。",
+      "acceptance": "耳机连接时在两个输出间切换并实际听辨；无后端或拒权不报告成功。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A40",
+      "text": "剪贴板",
+      "noteCell": "B40",
+      "note": "复制文本、粘贴文本",
+      "implementation": "partial",
+      "api": [
+        "media.clipboard.readText",
+        "media.clipboard.writeText"
+      ],
+      "detail": "有限长度文本读写，两个方向独立探测；未确认该固件剪贴板后端。",
+      "backend": "ports.clipboard.readText/writeText，不能用进程内变量假冒系统剪贴板。",
+      "permission": "读取需用户动作和 clipboard-read 同意；写入改变共享剪贴板，调用方应获用户确认。",
+      "disk": "SDK 不把内容写盘，宿主剪贴板持久性未知。",
+      "acceptance": "用无敏感的标记复制、由获准的粘贴动作读回；仅写后端不可读，拒读不触及内容。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A41",
+      "text": "系统提示音",
+      "noteCell": "B41",
+      "note": "提示音、确认音、错误音",
+      "implementation": "partial",
+      "api": [
+        "media.tones.play"
+      ],
+      "detail": "notice/confirm/error 映射到预配置本地 MP3，不代表系统全局提示音库存在。",
+      "backend": "可用 smta 或 mppAudio，且每种 tone 必须配置有权使用的文件。",
+      "permission": "仅播放受信音频资源，不修改系统声音设置。",
+      "disk": "宿主读取音频资源，SDK 不写音频文件。",
+      "acceptance": "为三类音配置可辨资源并逐项听辨；缺一个映射只拒绝该类，播放后释放。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A42",
+      "text": "时间工具",
+      "noteCell": "B42",
+      "note": "本地时间、格式化、定时器、倒计时",
+      "implementation": "partial",
+      "api": [
+        "sdk.time.now",
+        "sdk.time.iso",
+        "page.after"
+      ],
+      "detail": "epoch 毫秒、UTC ISO 与可取消延时；没有本地时区格式化和独立倒计时 API。",
+      "backend": "JS Date 与定时器，设备时钟精度待核对。",
+      "permission": "不设置系统时钟。",
+      "disk": "内存计时。",
+      "acceptance": "用已知 epoch 比对 ISO；连续调度检查倒计时和卸载后不再回调，另验本地时区显示。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A43",
+      "text": "电量状态",
+      "noteCell": "B43",
+      "note": "获取电量、低电提醒",
+      "implementation": "partial",
+      "api": [
+        "power.readPercent",
+        "media.battery.get",
+        "media.battery.onLow"
+      ],
+      "detail": "X7P 随包后端可显式读取百分比，不提供充电状态或低电提醒。后两项需另有真实 power 绑定，不使用固定示例数值。",
+      "backend": "@dictpen/sdk/power.js 的 createPower(nativeModule).readPercent() 委托可选 pensdk_power；media.battery.get 另需真实 power.getInfo，media.battery.onLow 另需 power.on/off。",
+      "permission": "随包显式选择 power.battery；应用须能只读指定节点。不要求写入、电源控制或通用文件访问权限。",
+      "disk": "百分比每次调用显式只读固定 sysfs battery/capacity 节点，不是零 I/O 热路径；不写盘、不轮询模拟低电事件。",
+      "acceptance": "在指定 X7P 应用身份下采样，与同时的可信读数核对 0..100；另以真实低电事件验证提醒和退订。只读采样通过不能将整行改为已验。",
+      "x7p": "unverified",
+      "evidence": [
+        {"model":"X7P","cell":"A43","scope":"power.readPercent only; low-battery event not exercised","firmware":"Falcon 1.6.3 / API 1; vendor build unknown","runId":"mx1bin5t","caseId":"power-percent","resultRef":"evidence/x7p/offline-1795924076/result.json","amrSha256":"951c2561c27777e1f970c1ba6ef425303e4e1c52e942dd18d33f9823f29d2d9d","reviewer":"SDK device acceptance"}
+      ]
+    },
+    {
+      "cell": "A44",
+      "text": "存储状态",
+      "noteCell": "B44",
+      "note": "磁盘容量不足监听",
+      "implementation": "partial",
+      "api": [
+        "data.watchLowSpace",
+        "data.capacity"
+      ],
+      "detail": "卷/盘阈值分开；卷写入或查询可触发，物理盘必须有真实订阅，不等于卷配额。",
+      "backend": "卷 storage；物理盘另需 host.disk.subscribe，查询需 capacity。",
+      "permission": "只订阅容量，不读取其他应用。",
+      "disk": "订阅不主动触盘；显式查询可能 I/O，事件不写日志。",
+      "acceptance": "阈值上下、持续低和恢复再低样本，仅进入时通知；退订后无回调，无物理源不支持。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A45",
+      "text": "onShow / onHide",
+      "noteCell": "B45",
+      "note": "页面显示、隐藏统一回调",
+      "implementation": "code",
+      "api": [
+        "sdk.page.scope",
+        "page.on",
+        "page.emit"
+      ],
+      "detail": "宿主显式转发 show/hide；同态事件不重复派发，可退订。",
+      "backend": "JS scope 加 Falcon 页面接线。",
+      "permission": "只限当前页面。",
+      "disk": "事件在内存。",
+      "acceptance": "实际切页核对 show/hide 次序，重复同态只通知一次，退订后触发零次。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A46",
+      "text": "onUnload",
+      "noteCell": "B46",
+      "note": "页面销毁时释放资源",
+      "implementation": "code",
+      "api": [
+        "page.emit",
+        "page.on",
+        "page.dispose"
+      ],
+      "detail": "unload 触发一次销毁及逆序清理；hide 不等于卸载。",
+      "backend": "宿主在 onUnload 接入本页 scope。",
+      "permission": "仅释放本页拥有的资源。",
+      "disk": "scope 不持久化；业务清理有 I/O 则另计。",
+      "acceptance": "卸载两次只执行一次清理，关闭后再注册回调报 ECLOSED。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A47",
+      "text": "资源自动回收",
+      "noteCell": "B47",
+      "note": "定时器、网络、音频、输入会话自动释放",
+      "implementation": "partial",
+      "api": [
+        "page.own",
+        "page.guard",
+        "page.after",
+        "page.dispose",
+        "network.close",
+        "media.dispose"
+      ],
+      "detail": "已登记的释放函数和计时器自动回收，迟到回调被抑制；不追踪未登记的任意宿主资源。",
+      "backend": "页面 scope 配合各域关闭/取消句柄，应用显式绑定。",
+      "permission": "只撤销本页拥有的资源。",
+      "disk": "登记与防迟到不触盘；关闭宿主设备可能有 I/O。",
+      "acceptance": "切页前开启计时、网络、音频、输入会话，销毁后逐项检查关闭且旧回调无效。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A48",
+      "text": "统一错误码",
+      "noteCell": "B48",
+      "note": "所有能力返回统一错误码与错误信息",
+      "implementation": "code",
+      "api": [
+        "errors.SDKError"
+      ],
+      "detail": "各域共用 SDKError.code 和稳定错误码，不依赖私有消息或本地化文本判断。",
+      "backend": "packages/sdk/errors.js；各域负责转换宿主错误。",
+      "permission": "错误不泄露路径、令牌或用户内容。",
+      "disk": "错误传播不写盘。",
+      "acceptance": "分别触发非法参数、无后端、拒权、容量和完整性失败，核对码值、消息无敏感值。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A49",
+      "text": "降级机制",
+      "noteCell": "B49",
+      "note": "能力不支持、文件损坏、网络异常时降级",
+      "implementation": "partial",
+      "api": [
+        "sdk.supports",
+        "data.verify",
+        "network.download"
+      ],
+      "detail": "可事前探测、阻止坏摘要发布、有限重试；应用负责禁用入口或展示提示，不返回假成功。",
+      "backend": "核心与各域后端及应用的界面策略。",
+      "permission": "降级不放宽白名单、沙箱或授权。",
+      "disk": "探测无 I/O；显式校验文件会读盘。",
+      "acceptance": "移除后端、损坏文件、中断应答，旧内容保留，界面显示可操作错误。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A50",
+      "text": "并发控制",
+      "noteCell": "B50",
+      "note": "重复调用幂等处理，旧任务回调失效",
+      "implementation": "partial",
+      "api": [
+        "page.guard",
+        "page.dispose",
+        "sdk.kv.flush",
+        "network.upload"
+      ],
+      "detail": "已有防迟到、幂等销毁、并发提交及重复上传会话防护；并非所有业务写天然幂等。",
+      "backend": "JS scope、KV 提交锁、传输调度器。",
+      "permission": "隔离实例和上传会话，拒绝其他实例的任务。",
+      "disk": "防重逻辑不触盘，显式 flush 会持久化。",
+      "acceptance": "重叠 flush、同 ID 上传不得重复提交；旧会话迟到回调不得改变新状态。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A51",
+      "text": "崩溃保护",
+      "noteCell": "B51",
+      "note": "JS/Native异常捕获，不闪退",
+      "implementation": "partial",
+      "api": [
+        "sdk.native.challenge",
+        "page.dispose"
+      ],
+      "detail": "同步宿主异常可转 EIO，清理回调异常可隔离；不能保证从原生段错误、OOM 或进程被杀恢复。",
+      "backend": "SDK 包装及原生模块 ABI/生命周期保障。",
+      "permission": "不安装系统崩溃处理器，不收集转储。",
+      "disk": "错误转换不写盘。",
+      "acceptance": "令普通测试宿主抛错、一个清理回调失败，得到脱敏错误且余下清理继续；不据此宣称原生防崩。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A52",
+      "text": "日志脱敏",
+      "noteCell": "B52",
+      "note": "敏感参数不打日志",
+      "implementation": "code",
+      "api": [
+        "sdk.diagnostics.record",
+        "sdk.diagnostics.snapshot"
+      ],
+      "detail": "仅记录白名单码，内存缓冲限 32 项；不采集任意消息、URL 或输入，不控制第三方日志。",
+      "backend": "核心 JS 诊断缓冲。",
+      "permission": "不读用户内容，不上传诊断。",
+      "disk": "仅写内存。",
+      "acceptance": "提交测试 Token 应拒绝；写超 32 个合法码，快照仅含最新 32 个且无敏感文本。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A53",
+      "text": "权限最小化",
+      "noteCell": "B53",
+      "note": "只申请必要权限，禁止过度权限",
+      "implementation": "partial",
+      "api": [
+        "sdk.supports",
+        "data.supports",
+        "network.request"
+      ],
+      "detail": "按方法选后端、限定私有卷与网络来源；探测不等于获准，无系统权限管理器。",
+      "backend": "机型适配、包声明、各调用的授权检查。",
+      "permission": "默认无硬件、跨应用或安装权限。",
+      "disk": "探测不读写磁盘；操作各自计数。",
+      "acceptance": "最小清单启动，缺媒体后端/上传授权应拒绝，不尝试其他路径。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A54",
+      "text": "用户数据授权",
+      "noteCell": "B54",
+      "note": "用户数据上传前显式授权",
+      "implementation": "code",
+      "api": [
+        "network.upload",
+        "network.request",
+        "network.connectWebSocket"
+      ],
+      "detail": "上传、POST、WS 发送要求用途并通过 authorizeUpload；面向用户的确认 UI 由调用方提供。",
+      "backend": "可信的逐应用、目的地、数据量、用途授权回调。 WS 连接与实际发送授权分别检查。",
+      "permission": "未同意、缺回调或缺用途一律不发送。",
+      "disk": "授权和任务在内存，不写用户数据或令牌日志。",
+      "acceptance": "拒绝以及更换用途/目的地/大小分别测；对端计数显示未授权时没发首字节。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A55",
+      "text": "OTA更新检测",
+      "noteCell": "B55",
+      "note": "检测SDK/应用更新",
+      "implementation": "code",
+      "api": [
+        "network.checkUpdate",
+        "network.getInstallHandoff"
+      ],
+      "detail": "仅接受本应用固定 HTTPS 受信清单，分别比较资源/应用/SDK 版本；整包只交接描述。",
+      "backend": "带状态 HTTP、UTF-8、SHA-256 与本地 pin 或可信验签器。",
+      "permission": "限定来源和 appId，不需安装权限。",
+      "disk": "只读入内存清单，不下载整包或写文件。",
+      "acceptance": "用合法、错摘要和其他 appId 清单测试；核对版本差异标志与整包 URL 请求数为零。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A56",
+      "text": "增量更新",
+      "noteCell": "B56",
+      "note": "支持补丁包、增量下载",
+      "implementation": "partial",
+      "api": [
+        "network.stageUpdate",
+        "network.activateUpdate",
+        "network.readAsset",
+        "network.getInstallHandoff"
+      ],
+      "detail": "按已确认的范围，复用同摘要资源，只取变化的被动资源；不是二进制差分或可执行补丁，整包只交接。",
+      "backend": "可信清单、下载后端与实例内资源槽。",
+      "permission": "限本应用允许的 assets 类型和路径，不执行远程代码。",
+      "disk": "暂存/激活在内存，不跨进程持久化。",
+      "acceptance": "两版共享一项只下载变化项，损坏/可执行资源被拒；显式激活前保持旧版可用。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A57",
+      "text": "版本降级",
+      "noteCell": "B57",
+      "note": "新版本异常时可回退旧版本",
+      "implementation": "partial",
+      "api": [
+        "network.rollbackUpdate",
+        "network.readAsset",
+        "network.getInstallHandoff"
+      ],
+      "detail": "只回退同实例上一已激活资源版本，不跨重启、不回退固件或二进制；整包走外部交接。",
+      "backend": "active/previous 内存资源槽与独立整包安装方。",
+      "permission": "只切换本应用资源，无系统降级权限。",
+      "disk": "切换内存引用，不自动写盘。",
+      "acceptance": "激活可区分的两个版本，回退后字节恢复；无上一槽须失败，不调用安装器。",
+      "x7p": "unverified",
+      "evidence": []
+    },
+    {
+      "cell": "A58",
+      "text": "能力检测",
+      "noteCell": "B58",
+      "note": "检测当前设备是否支持OCR、语音、输入法、文件等模块能力",
+      "implementation": "partial",
+      "api": [
+        "sdk.supports",
+        "data.supports",
+        "media.supports",
+        "network.supports"
+      ],
+      "detail": "逐具体方法判断绑定；函数存在、探测为真、已授权和真机验收是不同的事。",
+      "backend": "组合入口及可选域 supports，缺宿主保守。",
+      "permission": "检测不申请摄像头、录音、网络或存储授权。",
+      "disk": "探测不打开资源或读写文件。",
+      "acceptance": "分别移除 OCR、音频、输入、文件后端，核对探测变化、同域不误报且无 I/O。",
+      "x7p": "unverified",
+      "evidence": []
+    }
+  ],
+  "pm": [
+    {
+      "cell": "C4",
+      "text": "文件访问控制",
+      "noteCell": "D4",
+      "note": "完整控制需要ko",
+      "implementation": "external",
+      "api": [],
+      "detail": "归 PM；私有卷路径约束不是全局文件访问控制。D4 是原备注，不是应安装内核模块的结论。",
+      "backend": "无 SDK 系统后端，权限管理另项。",
+      "permission": "不索取内核或跨应用文件权限。",
+      "disk": "本项不读写系统文件。",
+      "acceptance": "审查公共导出、清单和示例：没有全局文件控制入口或内核模块。",
+      "x7p": "not-applicable",
+      "evidence": []
+    },
+    {
+      "cell": "C5",
+      "text": "miniapp install/uninstall控制",
+      "noteCell": "D5",
+      "note": "比较简单",
+      "implementation": "external",
+      "api": [],
+      "detail": "归 PM；可交接受信整包描述，SDK 没有安装/卸载入口。D5 不是验证证据。",
+      "backend": "获授权的外部安装方；不是运行时依赖。",
+      "permission": "应用不取得系统安装/卸载权限。",
+      "disk": "交接只返回描述，不修改已安装应用。",
+      "acceptance": "检查交接时没有拉取整包或产生安装、卸载和系统写入。",
+      "x7p": "not-applicable",
+      "evidence": []
+    }
+  ]
+}

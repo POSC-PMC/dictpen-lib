@@ -1,0 +1,20 @@
+{
+  "name": "pensdk-demo",
+  "appName": "词典笔 SDK 自检",
+  "private": true,
+  "version": "0.1.0",
+  "appid": "8002936112900041",
+  "icon": "app_icon.png",
+  "quickjs": {
+    "version": "20200705",
+    "bigNum": false
+  },
+  "single-js-bundle": true,
+  "pensdk": {
+    "platform": "x7p",
+    "capabilities": [
+      "native.challenge",
+      "power.battery"
+    ]
+  }
+}

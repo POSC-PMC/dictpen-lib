@@ -1,0 +1,9 @@
+/.zcode/
+node_modules/
+__pycache__/
+*.pyc
+*.log
+.env
+.env.*
+/dist/*
+!/dist/dictpen-sdk-0.1.0-x7p-smoke.zip

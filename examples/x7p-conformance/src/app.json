@@ -1,0 +1,3 @@
+{
+  "pages": {"index":"pages/index/index.vue", "perf":"pages/perf/perf.vue", "singleCommit":"pages/singleCommit/singleCommit.vue", "power":"pages/power/power.vue"}
+}

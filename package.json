@@ -1,0 +1,4 @@
+{
+  "name": "dictpen-sdk-workspace", "version": "0.1.0", "private": true,
+  "scripts": {"test": "node scripts/test.cjs", "sdk": "node packages/cli/bin/pensdk.cjs"}
+}

@@ -1,0 +1,10 @@
+{
+  "id": "x7p", "schemaVersion": 1,
+  "evidence": {"target": "user-designated X7P", "observed": "2026-11-29", "hostCheck": "uname -smr, /etc/os-release, ELF header of /bin/miniapp_cli, loader path"},
+  "system": {"os":"Linux", "distribution":"Buildroot", "release":"2021.11", "kernel":"5.10.160", "elfClass":64, "machine":"AArch64", "endian":"little", "loader":"/lib/ld-linux-aarch64.so.1", "libcVersion":null},
+  "build": {"bytecode":"20200705", "bigNum":false, "nativeDirectory":"libs/arm64", "nativeEntry":"custom_init_jsapis", "nativeModule":"pensdk_native"},
+  "userCalibration":{"screenWidth":936,"screenHeight":280,"rawMatrix":[0,1,0,-1,0,936],"scope":"this unit only; not automatically selected for other units"},
+  "falconVersion":"1.6.3", "apiVersion":1, "vendorFirmwareBuild":null,
+  "runtimeDisplay":{"reportedModel":"IoT Miniapp","width":936,"height":280},
+  "appVerification":{"package":"8002936112900041", "sha256":"951c2561c27777e1f970c1ba6ef425303e4e1c52e942dd18d33f9823f29d2d9d", "installed":true,"startAccepted":true,"nativeChallengeVerified":true,"batteryReadVerified":true,"performanceVerified":true,"kvImmediateReadbackVerified":true,"report":"../evidence/x7p/acceptance.md","results":"../evidence/x7p/offline-1795924076/result.json"}
+}
