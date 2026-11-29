@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "space",
+  "label": "Space",
+  "aliases": [
+    "space",
+    "y07"
+  ],
+  "level": "identified",
+  "sources": [
+    "https://github.com/POSC-PMC/DictionaryPen-Notes/blob/078583acefb3c02e6064deb6792b595b4ca275f0/ptrfufu/a6p/A6P机型差异与维护指南.md#L296-L302"
+  ],
+  "facts": {
+    "soc": "Y07",
+    "machine": "AArch64",
+    "elfClass": 64,
+    "libc": "glibc 2.36",
+    "width": 568,
+    "height": 1210,
+    "orientation": "portrait"
+  },
+  "build": null
+}

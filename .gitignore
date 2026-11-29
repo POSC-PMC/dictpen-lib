@@ -1,0 +1,7 @@
+node_modules/
+.zcode/
+dist/
+/libs/
+dictpen-lib.config.json
+dictpen-lib.generated.js
+*.log

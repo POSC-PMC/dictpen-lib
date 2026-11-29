@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "id": "s6p",
+  "label": "S6 Pro",
+  "aliases": [
+    "s6p",
+    "s6 pro"
+  ],
+  "level": "build-profile",
+  "sources": [
+    "https://github.com/penosext/miniapp/releases/tag/1.2.11",
+    "https://github.com/penosext/Cloudpan/releases/tag/PenS6Pro"
+  ],
+  "facts": {
+    "machine": "ARM",
+    "elfClass": 32,
+    "libc": "glibc",
+    "buildToolchain": "stable-2018.11-1"
+  },
+  "build": {
+    "quickjs": {
+      "version": "20200705",
+      "bigNum": false
+    },
+    "singleBundle": false,
+    "formatByte": 1,
+    "hostModules": [],
+    "nativeDirectory": null,
+    "backends": []
+  }
+}

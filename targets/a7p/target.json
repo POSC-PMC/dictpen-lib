@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "a7p",
+  "label": "A7 Pro",
+  "aliases": [
+    "a7p",
+    "a7 pro"
+  ],
+  "level": "identified",
+  "sources": [
+    "https://github.com/POSC-PMC/DictionaryPen-Notes/blob/078583acefb3c02e6064deb6792b595b4ca275f0/ptrfufu/a6p/A6P机型差异与维护指南.md#L296-L302"
+  ],
+  "facts": {
+    "machine": "ARM",
+    "elfClass": 32,
+    "libc": "uClibc",
+    "width": 1020,
+    "height": 240,
+    "nativeDirectory": "libs/arm-y09p"
+  },
+  "build": null
+}

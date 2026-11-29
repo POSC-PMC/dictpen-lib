@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "id": "a6p",
+  "label": "A6 Pro",
+  "aliases": [
+    "a6p",
+    "a6 pro"
+  ],
+  "level": "build-profile",
+  "sources": [
+    "https://github.com/penosext/miniapp/releases/tag/1.2.11",
+    "https://github.com/penosext/Cloudpan/releases/tag/PenA6Pro",
+    "https://github.com/POSC-PMC/DictionaryPen-Notes/blob/078583acefb3c02e6064deb6792b595b4ca275f0/ptrfufu/a6p/A6P机型差异与维护指南.md#L296-L302"
+  ],
+  "facts": {
+    "soc": "RV1106G",
+    "machine": "ARM",
+    "elfClass": 32,
+    "libc": "uClibc",
+    "width": 560,
+    "height": 170,
+    "panel": "172x560 portrait"
+  },
+  "build": {
+    "quickjs": {
+      "version": "20200705",
+      "bigNum": false
+    },
+    "singleBundle": false,
+    "formatByte": 1,
+    "hostModules": [],
+    "nativeDirectory": null,
+    "backends": []
+  }
+}

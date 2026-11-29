@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "x5",
+  "label": "X5",
+  "aliases": [
+    "x5"
+  ],
+  "level": "build-profile",
+  "sources": [
+    "https://github.com/penosext/miniapp/releases/tag/1.2.11",
+    "https://github.com/penosext/Cloudpan/releases/tag/PenX5"
+  ],
+  "facts": {
+    "machine": "ARM",
+    "elfClass": 32,
+    "libc": "glibc",
+    "buildToolchain": "stable-2024.02-1"
+  },
+  "build": {
+    "quickjs": {
+      "version": "20200705",
+      "bigNum": false
+    },
+    "singleBundle": false,
+    "formatByte": 1,
+    "hostModules": [],
+    "nativeDirectory": null,
+    "backends": []
+  }
+}

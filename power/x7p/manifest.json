@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "platform": "x7p",
+  "module": "pensdk_power",
+  "file": "libjsapi_pensdk_power.so",
+  "sha256": "deadfe1c7be18de3fb509a129b95c8d50c57342d58629b536caaee6f96a3969e",
+  "size": 5368,
+  "abi": "aarch64-linux-gnu",
+  "elf": {
+    "class": "ELF64",
+    "endianness": "little",
+    "machine": "AArch64",
+    "type": "ET_DYN",
+    "osAbi": "System V"
+  },
+  "entrypoint": "custom_init_jsapis",
+  "exports": [
+    "default",
+    "readPercent"
+  ],
+  "build": {
+    "compiler": "Zig 0.17.1",
+    "headerSha256": {
+      "quickjs/quickjs.h": "34f40021c79fe0ec3834137c46686fc772679adcf88195f5de68aa1949382cae",
+      "jsmodules/JSCModuleExtension.h": "647af371a6784681f2fdcfb350fd448bca1365cdb5642fce8635690421e09ee6"
+    }
+  },
+  "deviceVerified": false
+}

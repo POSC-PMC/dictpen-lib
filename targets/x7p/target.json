@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "x7p",
+  "label": "X7P",
+  "aliases": [],
+  "level": "device-verified",
+  "sources": [
+    "sha256:951c2561c27777e1f970c1ba6ef425303e4e1c52e942dd18d33f9823f29d2d9d",
+    "sha256:782aef0291c16c6c6be1a97cf91b5268b520bf617199649bf9cf6d267c6b6ae4"
+  ],
+  "facts": {
+    "os": "Linux",
+    "distribution": "Buildroot",
+    "release": "2021.11",
+    "kernel": "5.10.160",
+    "machine": "AArch64",
+    "elfClass": 64,
+    "endian": "little",
+    "falcon": "1.6.3",
+    "api": 1,
+    "width": 936,
+    "height": 280,
+    "libcVersion": null,
+    "vendorFirmwareBuild": null
+  },
+  "build": {
+    "quickjs": {
+      "version": "20200705",
+      "bigNum": false
+    },
+    "singleBundle": true,
+    "formatByte": 1,
+    "hostModules": [
+      "storage",
+      "sqlite3",
+      "global",
+      "wifi",
+      "smta",
+      "mplayer",
+      "mpp"
+    ],
+    "nativeDirectory": "libs/arm64",
+    "backends": []
+  },
+  "libraries": [
+    {
+      "feature": "core",
+      "from": "core/x7p/libs/libjsapi_pensdk.so",
+      "to": "libs/arm64/libjsapi_pensdk.so",
+      "sha256": "4350be7041dccca0e46d221c38d60fec00015b81094caa4af3a633eeafea6bc8",
+      "notice": "core/x7p/NOTICE.txt",
+      "noticeTo": "libs/licenses/pensdk-native.txt"
+    },
+    {
+      "feature": "power",
+      "from": "power/x7p/libs/libjsapi_pensdk_power.so",
+      "to": "libs/arm64/libjsapi_pensdk_power.so",
+      "sha256": "deadfe1c7be18de3fb509a129b95c8d50c57342d58629b536caaee6f96a3969e",
+      "notice": "power/x7p/NOTICE.txt",
+      "noticeTo": "libs/licenses/pensdk-power.txt"
+    }
+  ]
+}

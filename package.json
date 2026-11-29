@@ -1,0 +1,59 @@
+{
+  "name": "dictpen-lib",
+  "version": "0.1.0",
+  "description": "DictPen Universal Library: feature-first JS capabilities for Falcon/QuickJS",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=18"
+  },
+  "bin": {
+    "dictpen-lib": "./bin/dictpen-lib.mjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js"
+    },
+    "./core": {
+      "types": "./core/universal/index.d.ts",
+      "import": "./core/universal/index.js"
+    },
+    "./core/*": "./core/*",
+    "./storage": {
+      "types": "./storage/universal/index.d.ts",
+      "import": "./storage/universal/index.js"
+    },
+    "./storage/*": "./storage/*",
+    "./http": {
+      "types": "./http/universal/index.d.ts",
+      "import": "./http/universal/index.js"
+    },
+    "./http/*": "./http/*",
+    "./camera": {
+      "types": "./camera/universal/index.d.ts",
+      "import": "./camera/universal/index.js"
+    },
+    "./camera/*": "./camera/*",
+    "./media": {
+      "types": "./media/universal/index.d.ts",
+      "import": "./media/universal/index.js"
+    },
+    "./media/*": "./media/*",
+    "./power": {
+      "types": "./power/universal/index.d.ts",
+      "import": "./power/universal/index.js"
+    },
+    "./power/*": "./power/*",
+    "./benchmark": {
+      "types": "./benchmark/universal/index.d.ts",
+      "import": "./benchmark/universal/index.js"
+    },
+    "./benchmark/*": "./benchmark/*",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "types": "./index.d.ts"
+}

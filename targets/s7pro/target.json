@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "s7pro",
+  "label": "S7 Pro",
+  "aliases": [
+    "s7pro",
+    "s7 pro"
+  ],
+  "level": "identified",
+  "sources": [
+    "https://github.com/POSC-PMC/DictionaryPen-Notes/blob/078583acefb3c02e6064deb6792b595b4ca275f0/wanfeng74/全平台/源笔记/B-设备与系统.md#L19"
+  ],
+  "facts": {
+    "soc": "CV1826",
+    "machine": "ARM",
+    "elfClass": 32
+  },
+  "build": null
+}

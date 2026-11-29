@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "a7",
+  "label": "A7",
+  "aliases": [
+    "a7"
+  ],
+  "level": "identified",
+  "sources": [
+    "https://github.com/POSC-PMC/DictionaryPen-Notes/blob/078583acefb3c02e6064deb6792b595b4ca275f0/ptrfufu/a6p/A6P机型差异与维护指南.md#L296-L302"
+  ],
+  "facts": {
+    "machine": "ARM",
+    "elfClass": 32,
+    "libc": "uClibc",
+    "width": 640,
+    "height": 172
+  },
+  "build": null
+}

@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "p5",
+  "label": "P5",
+  "aliases": [
+    "p5"
+  ],
+  "level": "identified",
+  "sources": [
+    "https://github.com/penosext/Cloudpan/releases/tag/PenP5"
+  ],
+  "facts": {},
+  "build": null
+}
