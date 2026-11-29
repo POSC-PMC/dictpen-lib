@@ -50,7 +50,7 @@ import {createPenSDK} from "dictpen-lib/core";
 
 ## 开发构建
 
-运行 `pnpm build` 构建 TypeScript（包括 CLI），运行 `pnpm typecheck` 检查类型。CLI 测试使用编译产物，构建后运行 `node --test test/cli.test.js`。
+运行 `pnpm build` 构建 TypeScript（包括 CLI），运行 `pnpm typecheck` 检查类型。CLI 测试使用编译产物，构建后运行 `node --test`。
 
 运行 `pnpm format` 使用 Oxfmt 和 Clice 格式化项目；也可以分别运行 `pnpm format:oxfmt` 和 `pnpm format:clice`。Clice 需要安装并加入 `PATH`。
 
