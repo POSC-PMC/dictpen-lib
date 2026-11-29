@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createMedia } from '../features/media/universal/media.js'
-import { SDKError } from '../features/core/universal/errors.js'
+import { createMedia } from '../dist/features/media/universal/media.js'
+import { SDKError } from '../dist/features/core/universal/errors.js'
 
 const gesture = { userGesture: true }
 const noop = () => {}

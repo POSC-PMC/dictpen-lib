@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createBenchmark } from '../features/benchmark/universal/benchmark.js'
+import { createBenchmark } from '../dist/features/benchmark/universal/benchmark.js'
 
 // Advance one real asynchronous timer boundary at a time, draining promise jobs
 // between ticks. Timings and stalls come only from this clock, not host load.

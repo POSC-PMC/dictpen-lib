@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createFalconSDK } from '../features/core/universal/falcon.js'
+import { createFalconSDK } from '../dist/features/core/universal/falcon.js'
 
 test('mounts optional domains without importing device modules or touching storage at startup',async()=>{
   const entries=new Map(), writes=[]

@@ -3,14 +3,14 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto' // 仅作为测试预言机
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
-import { createData, hashBytes } from '../features/storage/universal/data.js'
+import { createData, hashBytes } from '../dist/features/storage/universal/data.js'
 
 test('TypeScript 严格检查摘要、读取重载和禁止的输入（不生成文件）', t => {
   const require=createRequire(import.meta.url);let ts
   try { ts=require(process.env.SDK_TEST_TYPESCRIPT || 'typescript') } catch(e) { if(process.env.SDK_TEST_TYPESCRIPT)throw e;return t.skip('未安装可选 TypeScript 编译器') }
   if (!ts.ScriptTarget) return t.skip('TypeScript 7 API 与旧测试夹具不兼容')
   const filename=fileURLToPath(new URL('./data-contract.virtual.mts',import.meta.url)).replaceAll('\\','/')
-  const source=`import { createData, hashBytes } from '../features/storage/universal/data.js'
+  const source=`import { createData, hashBytes } from '../dist/features/storage/universal/data.js'
     const h: string = hashBytes(new Uint8Array(0)); hashBytes(new ArrayBuffer(0), 'md5');
     // @ts-expect-error 仅接受二进制
     hashBytes('text');

@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { SDKError } from '../features/core/universal/errors.js'
-import { createNetwork, createFalconTransport, createDataDownloadStore } from '../features/http/universal/network.js'
-import { createData } from '../features/storage/universal/data.js'
+import { SDKError } from '../dist/features/core/universal/errors.js'
+import { createNetwork, createFalconTransport, createDataDownloadStore } from '../dist/features/http/universal/network.js'
+import { createData } from '../dist/features/storage/universal/data.js'
 
 // No server, DNS, global fetch, firmware or automatic network fallback. All peers are functions.
 const H = 'https://app.invalid', W = 'wss://app.invalid', U = `${H}/file`

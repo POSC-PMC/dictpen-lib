@@ -6,7 +6,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { spawnSync } = require('node:child_process')
 const root = path.resolve(__dirname, '../features/power/x7p')
-const api = () => import('../features/power/universal/power.js')
+const api = () => import('../dist/features/power/universal/power.js')
 const hasCode = expected => error => error.code === expected && error.name === 'SDKError'
 
 test('percent-only binding is explicit, lazy and reads once per call', async () => {

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createPenSDK} from '../features/core/universal/index.js'
+import {createPenSDK} from '../dist/features/core/universal/index.js'
 
 test('opt-in domains do not override core capabilities or claim unknown methods', () => {
   const data = { supports: name => name === 'readFile' }

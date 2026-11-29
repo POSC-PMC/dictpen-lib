@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createCore, createViewport, createPageScope } from '../features/core/universal/core.js'
-import { createPenSDK } from '../features/core/universal/index.js'
+import { createCore, createViewport, createPageScope } from '../dist/features/core/universal/core.js'
+import { createPenSDK } from '../dist/features/core/universal/index.js'
 
 const code = code => error => error.code === code
 
