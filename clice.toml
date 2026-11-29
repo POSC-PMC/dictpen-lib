@@ -1,0 +1,5 @@
+default_configuration = "cvi"
+
+[[rules]]
+configuration = "cvi"
+compile_commands = ["build/clice/cvi"]

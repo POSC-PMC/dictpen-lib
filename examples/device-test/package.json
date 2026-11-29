@@ -1,0 +1,23 @@
+{
+  "name": "dictpen-lib-device-test",
+  "version": "0.1.0",
+  "description": "Dictpen library device smoke test",
+  "scripts": {
+    "build": "aiot-cli -q -p"
+  },
+  "dependencies": {
+    "dictpen-lib": "file:../..",
+    "falcon-ui": "1.0.3"
+  },
+  "devDependencies": {
+    "aiot-vue-cli": "1.0.32",
+    "node-linux-x64": "14.21.3"
+  },
+  "appName": "Library Test",
+  "appid": "8000000000000997",
+  "quickjs": {
+    "version": "20200705",
+    "bigNum": false
+  },
+  "single-js-bundle": true
+}

@@ -1,0 +1,41 @@
+{
+  "name": "dictpen-lib",
+  "version": "0.0.0",
+  "description": "A universal library for dictpen applications.",
+  "license": "ISC",
+  "bin": {
+    "dictpen-lib": "./dist/cli/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    "./*": "./dist/features/*"
+  },
+  "scripts": {
+    "build": "tsc && make",
+    "typecheck": "tsc --noEmit",
+    "format": "pnpm format:oxfmt && pnpm format:clice",
+    "format:oxfmt": "oxfmt . '!third_party/**'",
+    "format:clice": "find features -path '*/native/*' -type f \\( -name '*.cpp' -o -name '*.cc' -o -name '*.c' -o -name '*.h' -o -name '*.hpp' \\) -exec clice format --workspace . {} +"
+  },
+  "dependencies": {
+    "@inquirer/prompts": "^8.8.1",
+    "commander": "^15.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "oxfmt": "^0.80.0",
+    "oxlint": "^1.95.0",
+    "typescript": "^7.0.2"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.23.0",
+      "onFail": "download"
+    }
+  },
+  "packageManager": "pnpm@12.23.0"
+}
