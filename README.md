@@ -7,18 +7,18 @@
 本仓库是内部包。取得私仓权限或内部 tarball 后：
 
 ```bash
-npm install dictpen-lib
-npx dictpen-lib configure        # 选择功能
-npx dictpen-lib target x7p       # 选择目标平台，复制固定二进制到 ./libs/
+pnpm add dictpen-lib
+pnpm exec dictpen-lib configure        # 选择功能
+pnpm exec dictpen-lib target x7p       # 选择目标平台，复制固定二进制到 ./libs/
 ```
 
 `configure` 会写出 `dictpen-lib.config.json` 和静态入口 `dictpen-lib.generated.js`；`target` 会校验目标描述及 SHA-256 后复制所需库。已有不同内容的 `libs/` 文件默认拒绝覆盖，确认后才使用 `--force`。非交互环境可用：
 
 ```bash
-npx dictpen-lib configure --features core,http,storage --target a6p
-npx dictpen-lib target x7p
-npx dictpen-lib generate
-npx dictpen-lib list
+pnpm exec dictpen-lib configure --features core,http,storage --target a6p
+pnpm exec dictpen-lib target x7p
+pnpm exec dictpen-lib generate
+pnpm exec dictpen-lib list
 ```
 
 ```js
@@ -29,6 +29,14 @@ lib.camera.createCamera({ports: {camera}, authorize})
 ```
 
 也可以直接按功能导入：`import {createCamera} from 'dictpen-lib/camera'`。目标覆盖由 `configure` 固化成静态 import，不在设备上运行时探测。
+
+## 工程栈
+
+- **包管理**：pnpm（`packageManager` 固定为 `pnpm@11.18.0`）；`pnpm test`、`pnpm typecheck`。
+- **TypeScript**：公共声明是发布接口；`tsconfig.json` 做严格检查。C++ 到 TS 的自动生成尚未选型，当前声明由公共接口维护，不能让生成器改写手写契约。
+- **原生层**：C++23 + `make`，GCC 或 Clang 均可；只暴露 C ABI。`make -C native test` 在主机验证。
+- **语言服务器**：clice 或 clangd 读取 `native/compile_commands.json`；本机安装 `bear` 后运行 `make -C native compile-commands`。生成文件不提交。
+- **分发**：默认由发布流程按 ABI 提供预编译原生库，用户机器不需要编译器；源码构建是维护者路径。具体“四套指令集”的 triple 尚未确认，不能用未验证的 ABI 名称冒充已发布产物。详见[原生层](native/README.md)和[工程约定](docs/native.md)。
 
 ## 目录
 
@@ -94,11 +102,13 @@ docs/                  # 目录规则与功能说明
 ## 验证
 
 ```bash
-npm test
+pnpm test
+pnpm typecheck
+pnpm native:test
 ```
 
-测试覆盖迁移后的 core/storage/http/media/camera/power/benchmark 接口、目标描述、X7P 固定库 SHA-256、`configure`/`target` 生成与复制、路径越界和覆盖拒绝。主机测试通过不等于任何真机已验收。
+测试覆盖迁移后的 core/storage/http/media/camera/power/benchmark 接口、目标描述、X7P 固定库 SHA-256、`configure`/`target` 生成与复制、路径越界和覆盖拒绝；C++ 骨架分别用 GCC 和 Clang 验证。主机测试通过不等于任何真机已验收。
 
 ## 历史
 
-旧的“每机型一个子仓”布局已由本目录结构取代：新框架不再引用 13 个 `dictpen-adapter-*` 仓库，`dictpen-sdk-runtime` 保留作历史归档。远端删除需要带 `delete_repo` scope 的令牌；当前环境只有 `repo` scope，仓库暂时保留。迁移前的完整主仓引用、离线包和 14 个子仓镜像已做本地备份；旧分支为 `feat/model-submodules`（提交 `ad23399`）。
+旧的“每机型一个子仓”布局已由本目录结构取代：13 个 `dictpen-adapter-*` 远端仓已删除，`dictpen-sdk-runtime` 保留作历史归档。迁移前的完整主仓引用、离线包和 14 个子仓镜像已做本地备份；旧分支为 `feat/model-submodules`（提交 `ad23399`）。

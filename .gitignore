@@ -5,3 +5,6 @@ dist/
 dictpen-lib.config.json
 dictpen-lib.generated.js
 *.log
+native/build/
+native/compile_commands.json
+.pnpm-store/
