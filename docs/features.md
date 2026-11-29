@@ -7,7 +7,7 @@
 | `features/http/` | `createNetwork`、`createFalconTransport`、`createDataDownloadStore` | 精确来源请求、下载/上传、WebSocket、资源更新 |
 | `features/camera/` | `createCamera` | 相机端口的权限/取消/销毁外观；没有端口时报 `ENOTSUP` |
 | `features/media/` | `createMedia` | 键盘、扫描、音视频、录音、剪贴板、提示音、电量/网络事件 |
-| `features/power/` | `createPower` | 只返回 0–100 的显式电量读取；X7P 有固定后端 |
+| `features/power/` | `createPower` | 只返回 0–100 的显式电量读取 |
 | `features/benchmark/` | `createBenchmark` | 空白、内存、显式提交三种回调间隔采样 |
 
 每个目录的 `universal/` 是实现；`<target>/` 只在该目标需要覆盖时存在。不要跨目录借用未声明的实现；目标原生库由 `make`/`generate` 处理。

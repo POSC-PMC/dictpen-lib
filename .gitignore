@@ -6,3 +6,5 @@ build/
 dictpen-lib.json
 .zcode/
 *.log
+coverage/
+*.tsbuildinfo

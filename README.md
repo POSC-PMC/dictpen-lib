@@ -4,6 +4,8 @@
 
 ## 开始使用
 
+你需要在项目中使用 Node.js 20 或更高版本。不过更高版本下 aiot-vue-cli 可能无法工作，v20 是最好的选择。
+
 ```bash
 pnpm add dictpen-lib
 pnpm exec dictpen-lib configure # 选择你需要的功能
@@ -19,7 +21,7 @@ pnpm exec dictpen-lib configure --features helloworld
 pnpm exec dictpen-lib generate --target cvi
 ```
 
-多个功能使用逗号分隔，特别地，使用 `--features ""` 清空选择。
+多个功能使用逗号分隔。特别地，使用 `--features ""` 清空选择。
 
 然后在项目中导入：
 
@@ -42,9 +44,16 @@ import helloWorld from "dictpen-lib/helloworld";
 | `features/benchmark` | `createBenchmark` | 空白、内存、显式提交的回调间隔采样 |
 | `features/helloworld` | `helloWorld` | 原生模块最小示例 |
 
+纯 JS 功能不附带 `.so`；`configure` 选中它们时只生成配置，`generate` 只复制有原生实现的 feature。`features/<feature>/native/` 下的 C++ 模块按上文 Makefile 规则构建。公共 TypeScript 声明随 `tsc` 输出；`pnpm typecheck` 做严格检查。
+
+```ts
+import {createCamera} from "dictpen-lib/camera";
+import {createPenSDK} from "dictpen-lib/core";
+```
+
 ## 开发构建
 
-运行 `pnpm build` 构建 TypeScript（包括 CLI），运行 `pnpm typecheck` 检查类型。CLI 测试使用编译产物，构建后运行 `node --test test/cli.test.js`。
+运行 `pnpm build` 构建 TypeScript（包括 CLI），运行 `pnpm typecheck` 检查类型。CLI 测试使用编译产物，构建后运行 `node --test`。
 
 运行 `pnpm format` 使用 Oxfmt 和 Clice 格式化项目；也可以分别运行 `pnpm format:oxfmt` 和 `pnpm format:clice`。Clice 需要安装并加入 `PATH`。
 
