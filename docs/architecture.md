@@ -17,6 +17,6 @@ features/storage/
 ...
 ```
 
-解析顺序是 `features/<name>/<target>/index.ts` → `features/<name>/universal/index.ts`，目标 ID 必须显式选择。原生层使用 C++23 + Makefile，只暴露 C ABI；公共 TypeScript 声明和 `pnpm typecheck` 是发布契约。`configure`/`generate` 把选择固化为 `dictpen-lib.json` 和 `libs/`，不在设备上做运行时探测。目标覆盖必须重新导出该功能的完整公共接口，不能只导出额外函数。
+解析顺序是 `features/<name>/<target>/index.ts` → `features/<name>/universal/index.ts`，目标 ID 必须显式选择。原生层使用 C++14 + Makefile，只暴露 C ABI；公共 TypeScript 声明和 `pnpm typecheck` 是发布契约。`configure`/`generate` 把选择固化为 `dictpen-lib.json` 和 `libs/`，不在设备上做运行时探测。目标覆盖必须重新导出该功能的完整公共接口，不能只导出额外函数。
 
 **边界：** 特征代码不读取目标清单、不扫描设备、不修改系统目录；缺失功能返回 `ENOTSUP`，缺授权返回 `EACCES`，完整性失败返回 `EINTEGRITY`。`universal` 不是“所有型号均已实机验证”的同义词。

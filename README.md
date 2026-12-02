@@ -61,18 +61,18 @@ import {createPenSDK} from "dictpen-lib/core";
 
 ### Clice 多平台配置
 
-Clice 通过 `compile_commands.json` 获取 C++ 编译参数。本项目使用 Bear 从 Make 构建中生成编译命令，请先安装 Bear、Zig 和 Node.js，并确保它们在 `PATH` 中。然后运行命令初始化：
+Clice 通过 `compile_commands.json` 获取 C++ 编译参数。本项目使用 Bear 从 Make 构建中生成编译命令，请先安装 Bear 和下文所述的交叉编译器。然后运行命令初始化所有目标：
 
 ```sh
-node scripts/generate-compile-commands.mjs cvi
+make compile-commands
 ```
 
 项目根目录的 `clice.toml` 将该数据库注册为 `cvi` 配置。在 VS Code 中使用 Clice 的 **Switch Build Configuration** 切换配置。
 
-新增编译目标时，为该目标生成独立数据库，并在 `clice.toml` 中增加对应配置。例如目标名为 `other-target`：
+也可以指定单个目标；新增目标后，还需在 `clice.toml` 中增加对应配置。例如目标名为 `other-target`：
 
 ```sh
-node scripts/generate-compile-commands.mjs other-target
+make compile-commands TARGET=other-target
 ```
 
 ```toml
@@ -85,7 +85,7 @@ compile_commands = ["build/clice/other-target"]
 
 每个 feature 的原生代码放在 `features/<feature>/native/`，并在顶层 `Makefile` 注册 feature。默认递归编译该目录下的所有 `.cpp` 文件，模块名为 `dictpenlib_<feature>`。需要自定义时，可添加 `features/<feature>/native/feature.mk`，覆盖 `MODULE` 或 `SOURCES`，或追加编译和链接选项。
 
-项目依赖 quickjs.h，以 submodule 形式包含。需要运行 `git submodule update --init --recursive` 初始化。
+项目通过 `iot_miniapp_sdk` submodule 提供 QuickJS 和 Falcon 接口头文件。需要运行 `git submodule update --init --recursive` 初始化。原生模块使用 C++14。
 
 支持的编译目标：
 
@@ -101,13 +101,20 @@ compile_commands = ["build/clice/other-target"]
 make TARGET=cvi
 ```
 
-编译器默认使用 Zig 工具链提供交叉编译。可通过 `CROSS_CXX` 覆盖目标的默认编译命令，但是自定义工具链时需自行验证架构和运行时兼容性。
+默认使用 Linaro GCC 6.3.1（2017.05）的 `arm-linux-gnueabihf-g++`，安装位置为 `~/.local/opt/gcc-linaro-6.3.1-2017.05/`。对于 x64 Linux 开发机，可从[工具链镜像](https://github.com/rockchip-toybrick/gcc-linaro-6.3.1-2017.05-x86_64_arm-linux-gnueabihf)获取：
+
+```sh
+mkdir -p ~/.local/opt
+git clone https://github.com/rockchip-toybrick/gcc-linaro-6.3.1-2017.05-x86_64_arm-linux-gnueabihf.git ~/.local/opt/gcc-linaro-6.3.1-2017.05
+```
+
+其他平台可能需要自己寻找合适的工具链。工具链应匹配设备的 ARM hard-float、glibc 和 libstdc++ ABI。可通过 `CROSS_CXX` 覆盖编译器路径，更换编译器后使用 `make -B TARGET=cvi` 强制重建。
 
 可指定 feature（例如 `make helloworld`）。
 
 产物位于 `dist/native/<target>/libjsapi_dictpenlib_<feature>.so`。
 
-可通过 `QUICKJS_INCLUDE` 指定兼容的 QuickJS 头文件目录，通过 `CPPFLAGS`、`CXXFLAGS` 和 `LDFLAGS` 配置 sysroot 及其他选项。
+可通过 `SDK_INCLUDE` 指定兼容的 SDK 头文件目录，通过 `CPPFLAGS`、`CXXFLAGS` 和 `LDFLAGS` 配置 sysroot 及其他选项。
 
 ## 项目边界
 
