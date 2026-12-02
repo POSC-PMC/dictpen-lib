@@ -1,7 +1,6 @@
 dist/
 node_modules/
 build/
-/third_party/iot_miniapp_sdk/
 /libs/
 dictpen-lib.json
 .zcode/
