@@ -55,6 +55,14 @@ import {createPenSDK} from "dictpen-lib/core";
 
 运行 `pnpm build` 构建 TypeScript（包括 CLI），运行 `pnpm typecheck` 检查类型。CLI 测试使用编译产物，构建后运行 `node --test`。
 
+### 真机测试
+
+`examples/device-test` 是使用 uvu 断言的 Falcon 测试小程序，检查断言、异步执行和 `helloworld` 原生模块。页面启动后手动点击“运行全部”，也可单项重跑；点击测试项展开错误、预期值和实际值等详情。页面显示进度、汇总和耗时，`[device-test]` 日志包含开始、逐项结果和本次运行汇总；单项测试在 5 秒后报告超时，但不会取消底层操作，重跑可能与其重叠。运行中断或没有 `complete` 事件时不能视为通过。
+
+先构建库及目标原生模块，确保测试项目的 `libs/` 包含 `libjsapi_dictpenlib_helloworld.so`，然后在 `examples/device-test` 中用 Node.js 20 运行 `npm install` 和 `npm run build`。使用设备的 `miniapp_cli` 安装生成的 AMR 并启动 `index` 页面。已连接的测试固件使用 `miniapp_cli start 8000000000000997 index`；其他固件的安装和启动命令应先通过其 CLI 确认。
+
+设备日志输出方式依固件而异。本项目尚未在该固件上确认测试日志可被 SSH 读取，也未确认测试通过；构建或启动成功不代表测试成功。
+
 运行 `pnpm format` 使用 Oxfmt 和 Clice 格式化项目；也可以分别运行 `pnpm format:oxfmt` 和 `pnpm format:clice`。Clice 需要安装并加入 `PATH`。
 
 首次克隆后运行 `git submodule update --init --recursive`，然后使用 `make` 构建 C++ 模块。

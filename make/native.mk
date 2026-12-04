@@ -2,6 +2,7 @@ MODULE ?= dictpenlib_$(FEATURE)
 SOURCES ?= $(shell find features/$(FEATURE)/native -name '*.cpp' 2>/dev/null | sort)
 SDK_INCLUDE ?= third_party/iot_miniapp_sdk/include
 SDK_SOURCE_DIR ?= third_party/iot_miniapp_sdk/src/jqutil_v2
+SDK_SOURCES ?= $(sort $(wildcard $(SDK_SOURCE_DIR)/*.cpp))
 -include features/$(FEATURE)/native/feature.mk
 
 include make/targets.mk
