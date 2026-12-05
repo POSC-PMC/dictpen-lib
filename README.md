@@ -33,22 +33,22 @@ import helloWorld from "dictpen-lib/helloworld";
 
 现有功能目录：
 
-| 目录 | 入口 | 内容 |
-|---|---|---|
-| `features/core` | `createPenSDK` / `createCore` / `createViewport` / `createPageScope` / `createFalconSDK` | 设备信息、布局、页面生命周期、内存 KV、诊断、时间 |
-| `features/storage` | `createData` / `hashBytes` | 应用私有逻辑卷、文件 CRUD、容量、临时文件、受限 SQLite |
-| `features/http` | `createNetwork` / `createFalconTransport` / `createDataDownloadStore` | 精确来源请求、下载/上传、WebSocket、资源更新 |
-| `features/camera` | `createCamera` | 相机端口的授权、取消和销毁外观 |
-| `features/media` | `createMedia` | 键盘、扫描、音视频、录音、剪贴板、提示音、事件 |
-| `features/power` | `createPower` | 0–100 的显式电量读取 |
-| `features/benchmark` | `createBenchmark` | 空白、内存、显式提交的回调间隔采样 |
-| `features/helloworld` | `helloWorld` | 原生模块最小示例 |
+| 目录                  | 入口                                                                                     | 内容                                                   |
+| --------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `features/core`       | `createPenSDK` / `createCore` / `createViewport` / `createPageScope` / `createFalconSDK` | 设备信息、布局、页面生命周期、内存 KV、诊断、时间      |
+| `features/storage`    | `createData` / `hashBytes`                                                               | 应用私有逻辑卷、文件 CRUD、容量、临时文件、受限 SQLite |
+| `features/http`       | `createNetwork` / `createFalconTransport` / `createDataDownloadStore`                    | 精确来源请求、下载/上传、WebSocket、资源更新           |
+| `features/camera`     | `createCamera`                                                                           | 相机端口的授权、取消和销毁外观                         |
+| `features/media`      | `createMedia`                                                                            | 键盘、扫描、音视频、录音、剪贴板、提示音、事件         |
+| `features/power`      | `createPower`                                                                            | 0–100 的显式电量读取                                   |
+| `features/benchmark`  | `createBenchmark`                                                                        | 空白、内存、显式提交的回调间隔采样                     |
+| `features/helloworld` | `helloWorld`                                                                             | 原生模块最小示例                                       |
 
 纯 JS 功能不附带 `.so`；`configure` 选中它们时只生成配置，`generate` 只复制有原生实现的 feature。`features/<feature>/native/` 下的 C++ 模块按上文 Makefile 规则构建。公共 TypeScript 声明随 `tsc` 输出；`pnpm typecheck` 做严格检查。
 
 ```ts
-import {createCamera} from "dictpen-lib/camera";
-import {createPenSDK} from "dictpen-lib/core";
+import { createCamera } from "dictpen-lib/camera";
+import { createPenSDK } from "dictpen-lib/core";
 ```
 
 ## 开发构建

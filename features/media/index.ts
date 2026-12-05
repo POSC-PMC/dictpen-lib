@@ -1,2 +1,2 @@
 // @ts-nocheck
-export * from './universal/index.js'
+export * from "./universal/index.js";

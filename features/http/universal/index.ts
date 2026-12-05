@@ -1,2 +1,2 @@
 // @ts-nocheck
-export { createNetwork, createFalconTransport, createDataDownloadStore } from './network.js'
+export { createNetwork, createFalconTransport, createDataDownloadStore } from "./network.js";

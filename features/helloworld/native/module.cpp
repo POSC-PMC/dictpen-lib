@@ -1,6 +1,6 @@
+#include "jquick_config.h"
 #include "jqutil_v2/jqutil.h"
 #include "jsmodules/JSCModuleExtension.h"
-#include "jquick_config.h"
 #include <exception>
 
 #define DICTPEN_STRINGIFY_IMPL(value) #value
@@ -13,7 +13,8 @@ using namespace JQUTIL_NS;
 static const std::vector<std::string> exports = {"helloWorld"};
 
 static void helloWorld(JQFunctionInfo &info) {
-  info.GetReturnValue().Set("helloworld target: " DICTPEN_STRINGIFY(DICTPEN_TARGET));
+  info.GetReturnValue().Set(
+      "helloworld target: " DICTPEN_STRINGIFY(DICTPEN_TARGET));
 }
 
 static int module_init(JSContext *ctx, JSModuleDef *module) {
@@ -40,6 +41,7 @@ DEF_MODULE_LOAD_FUNC_EXPORT(dictpenlib_helloworld, module_init, exports)
 } // namespace dictpenlib_helloworld
 
 extern "C" JQUICK_EXPORT void custom_init_jsapis() {
-  registerCModuleLoader("dictpenlib_helloworld",
-                       &dictpenlib_helloworld::dictpenlib_helloworld_module_load);
+  registerCModuleLoader(
+      "dictpenlib_helloworld",
+      &dictpenlib_helloworld::dictpenlib_helloworld_module_load);
 }
