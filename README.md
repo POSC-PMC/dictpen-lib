@@ -43,6 +43,8 @@ import helloWorld from "dictpen-lib/helloworld";
 | `features/power`      | `createPower`                                                                            | 0–100 的显式电量读取                                   |
 | `features/benchmark`  | `createBenchmark`                                                                        | 空白、内存、显式提交的回调间隔采样                     |
 | `features/helloworld` | `helloWorld`                                                                             | 原生模块最小示例                                       |
+| `features/querystring` | `parse` / `stringify` / `decode` / `encode`                                           | 查询字符串解析和序列化                                 |
+| `features/buffer`     | `Buffer`                                                                                | Node.js Buffer                               |
 
 纯 JS 功能不附带 `.so`；`configure` 选中它们时只生成配置，`generate` 只复制有原生实现的 feature。`features/<feature>/native/` 下的 C++ 模块按上文 Makefile 规则构建。公共 TypeScript 声明随 `tsc` 输出；`pnpm typecheck` 做严格检查。
 
