@@ -8,12 +8,20 @@
     </div>
     <text class="summary">{{ summary }}</text>
     <scroller class="list">
-      <div v-for="item in results" :key="item.id" class="card">
-        <div class="row" @click="toggle(item.id)">
-          <text class="name">{{ item.name }}</text>
-          <text class="state">{{ statusText(item) }}</text>
-          <div class="small-button" @click.stop="runOne(item.id)">
-            <text class="button-text">重跑</text>
+      <div v-for="item in rows" :key="item.key" class="card">
+        <div v-if="item.group" class="row group" @click="toggleGroup(item.key)">
+          <text class="name"
+            >{{ item.indent }}{{ item.collapsed ? "▸" : "▾" }} {{ item.name }}</text
+          >
+          <text class="state">{{ item.count }} 项</text>
+        </div>
+        <div v-else>
+          <div class="row" @click="toggle(item.id)">
+            <text class="name">{{ item.indent }}{{ item.name }}</text>
+            <text class="state">{{ statusText(item) }}</text>
+            <div class="small-button" @click.stop="runOne(item.id)">
+              <text class="button-text">重跑</text>
+            </div>
           </div>
         </div>
         <div v-if="expanded === item.id" class="details">
@@ -31,13 +39,59 @@
 </template>
 
 <script>
-import { createDeviceTests } from "../../tests";
+import { suites } from "../../tests";
+import { createRunner } from "../../test-framework/runner";
+import { nodes } from "../../test-framework/registry";
 
 export default {
   data() {
-    return { running: false, results: [], expanded: "", runner: null };
+    return { running: false, results: [], expanded: "", collapsed: [], runner: null };
   },
   computed: {
+    rows() {
+      const rows = [];
+      let previous = [];
+      this.results.forEach((item) => {
+        const path = item.path || [];
+        let common = 0;
+        while (
+          common < path.length &&
+          common < previous.length &&
+          path[common] === previous[common]
+        )
+          common++;
+        for (let i = common; i < path.length; i++) {
+          const prefix = path.slice(0, i + 1);
+          const key = "group:" + JSON.stringify(prefix);
+          const hidden = prefix
+            .slice(0, -1)
+            .some(
+              (_, index) =>
+                this.collapsed.indexOf("group:" + JSON.stringify(prefix.slice(0, index + 1))) !==
+                -1,
+            );
+          if (!hidden)
+            rows.push({
+              group: true,
+              key,
+              name: path[i],
+              indent: "　".repeat(i),
+              collapsed: this.collapsed.indexOf(key) !== -1,
+              count: this.results.filter((result) =>
+                prefix.every((name, index) => result.path[index] === name),
+              ).length,
+            });
+        }
+        const hidden = path.some(
+          (_, index) =>
+            this.collapsed.indexOf("group:" + JSON.stringify(path.slice(0, index + 1))) !== -1,
+        );
+        if (!hidden)
+          rows.push({ ...item, key: "test:" + item.id, indent: "　".repeat(path.length) });
+        previous = path;
+      });
+      return rows;
+    },
     summary() {
       const done = this.results.filter(
         (item) => item.status === "passed" || item.status === "failed" || item.status === "timeout",
@@ -56,7 +110,10 @@ export default {
     },
   },
   mounted() {
-    this.runner = createDeviceTests((state) => {
+    if (suites.length === 0 || nodes.length === 0) {
+      throw new Error("No device tests registered");
+    }
+    this.runner = createRunner(nodes, (state) => {
       this.running = state.running;
       this.results = state.results;
     });
@@ -70,6 +127,12 @@ export default {
     },
     toggle(id) {
       this.expanded = this.expanded === id ? "" : id;
+    },
+    toggleGroup(key) {
+      this.collapsed =
+        this.collapsed.indexOf(key) === -1
+          ? this.collapsed.concat(key)
+          : this.collapsed.filter((item) => item !== key);
     },
     statusText(item) {
       const labels = {
@@ -130,6 +193,9 @@ export default {
   align-items: center;
   justify-content: space-between;
   padding: 6px;
+}
+.group {
+  background-color: #414141;
 }
 .name {
   color: #ffffff;

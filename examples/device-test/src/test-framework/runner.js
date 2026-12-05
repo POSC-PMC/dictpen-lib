@@ -3,14 +3,35 @@ function displayValue(value) {
   try {
     const json = JSON.stringify(value);
     return json === undefined ? String(value) : json;
-  } catch (error) {
+  } catch {
     return String(value);
   }
 }
 
-export function createRunner(cases, report, timeout = 5000) {
+export function createRunner(nodes, report, timeout = 5000) {
+  const cases = [];
+  const ids = {};
+  function collect(items, path) {
+    items.forEach((item) => {
+      if (Array.isArray(item.children)) {
+        collect(item.children, path.concat(item.name));
+      } else {
+        if (!item.id || typeof item.run !== "function" || ids[item.id]) {
+          throw new Error("Invalid or duplicate test id: " + item.id);
+        }
+        ids[item.id] = true;
+        cases.push({ ...item, path });
+      }
+    });
+  }
+  collect(nodes, []);
   let running = false;
-  let results = cases.map((test) => ({ id: test.id, name: test.name, status: "pending" }));
+  let results = cases.map((test) => ({
+    id: test.id,
+    name: test.name,
+    path: test.path,
+    status: "pending",
+  }));
 
   function publish() {
     report({ running, results: results.map((result) => ({ ...result })) });
@@ -27,7 +48,7 @@ export function createRunner(cases, report, timeout = 5000) {
     running = true;
     results = results.map((result) =>
       selected.some((test) => test.id === result.id)
-        ? { id: result.id, name: result.name, status: "pending" }
+        ? { id: result.id, name: result.name, path: result.path, status: "pending" }
         : result,
     );
     publish();
@@ -37,7 +58,7 @@ export function createRunner(cases, report, timeout = 5000) {
     for (const test of selected) {
       const index = results.findIndex((result) => result.id === test.id);
       const start = Date.now();
-      results[index] = { id: test.id, name: test.name, status: "running" };
+      results[index] = { id: test.id, name: test.name, path: test.path, status: "running" };
       publish();
       let timer;
       let timedOut = false;
@@ -55,6 +76,7 @@ export function createRunner(cases, report, timeout = 5000) {
         results[index] = {
           id: test.id,
           name: test.name,
+          path: test.path,
           status: "passed",
           duration: Date.now() - start,
         };
@@ -64,6 +86,7 @@ export function createRunner(cases, report, timeout = 5000) {
         const result = {
           id: test.id,
           name: test.name,
+          path: test.path,
           status: timedOut ? "timeout" : "failed",
           duration: Date.now() - start,
           error: String(error),
