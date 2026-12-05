@@ -1,7 +1,10 @@
+import { createPenSDK } from "dictpen-lib/core";
+import { configureViewport } from "./smoke.js";
+
 class App extends $falcon.App {
   onLaunch(options) {
     super.onLaunch(options);
-    this.setViewPort(640);
+    configureViewport(this, createPenSDK({ falcon: $falcon }));
   }
 }
 

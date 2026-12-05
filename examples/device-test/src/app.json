@@ -2,6 +2,9 @@
   "pages": { "index": "pages/index/index.js" },
   "options": {
     "style": { "lessPaths": [], "theme": "theme-dark" },
-    "alias": { "dictpen-lib/helloworld": "../../dist/features/helloworld/index.js" }
+    "alias": {
+      "dictpen-lib/helloworld": "../../dist/features/helloworld/index.js",
+      "dictpen-lib/core": "../../dist/features/core/index.js"
+    }
   }
 }

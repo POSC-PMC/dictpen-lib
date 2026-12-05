@@ -1,34 +1,45 @@
 <template>
-  <div class="screen"><text class="status">{{ status }}</text></div>
+  <div class="screen">
+    <text class="status">{{ status }}</text>
+    <text class="details">{{ details }}</text>
+  </div>
 </template>
 <script>
 import helloWorld from "dictpen-lib/helloworld";
+import { createPenSDK } from "dictpen-lib/core";
+import { runDeviceTest } from "../../smoke.js";
 
 export default {
   data() {
-    return { status: "Running..." };
+    return { status: "Running...", details: "" };
   },
   mounted() {
-    try {
-      this.status = helloWorld();
-      console.log("[dictpen-lib-test] result: " + this.status);
-    } catch (error) {
-      this.status = "Error: " + String(error);
-      console.log("[dictpen-lib-test] error: " + String(error));
-    }
+    const report = runDeviceTest(createPenSDK({ falcon: $falcon }), helloWorld);
+    const { device } = report;
+    this.status = report.status;
+    this.details = (device.model === null ? "Model unknown" : device.model) + "\n" +
+      (device.width === null || device.height === null ? "Viewport unknown" : device.width + " x " + device.height);
+    console.log("[dictpen-lib-test] " + JSON.stringify(report));
   },
 };
 </script>
 <style>
 .screen {
-  width: 640px;
-  height: 260px;
-  justify-content: center;
+  width: 100vw;
+  height: 100vh;
+  flex-direction: row;
+  justify-content: space-around;
   align-items: center;
   background-color: #202020;
 }
 .status {
+  width: 60vw;
   color: #ffffff;
-  font-size: 24px;
+  font-size: 7vh;
+}
+.details {
+  width: 32vw;
+  color: #cccccc;
+  font-size: 6vh;
 }
 </style>

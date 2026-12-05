@@ -2,6 +2,7 @@
   "name": "dictpen-lib-device-test",
   "version": "0.1.0",
   "description": "Dictpen library device smoke test",
+  "type": "module",
   "scripts": {
     "build": "aiot-cli -q -p"
   },

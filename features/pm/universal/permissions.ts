@@ -14,8 +14,8 @@ import { SDKError } from '../../core/universal/errors.js'
  *   之所以走 loopback 而不是 AF_UNIX：QuickJS 沙箱里没有 AF_UNIX，
  *   只有 falcon.http。这一点是实测结论，不是设计偏好。
  *
- * 只读为主：/v1/request 是唯一会改状态的接口，且它只"登记申请"，
- * 由 PM 应用让用户确认。app 自己无法直接改权限。
+ * HTTP 通道只读：/v1/request 当前固定返回 403，因为 loopback HTTP 无法证明
+ * 调用者身份。保留 request() 仅为 API 兼容；不能把可达或查询成功说成已授权。
  */
 
 const BASE = 'http://127.0.0.1:18765'
@@ -34,10 +34,44 @@ const CODE = Object.freeze({
 function fail(code, message) { throw new SDKError(code, message) }
 function check(ok, message) { if (!ok) fail('EINVAL', message) }
 function isRecord(v) { return v !== null && typeof v === 'object' && !Array.isArray(v) }
+function recordReply(value) {
+  if (!isRecord(value)) fail('EINTEGRITY', 'expected reply object')
+  return value
+}
+
+/* State is service-reported, not caller authentication or proof of enforcement.
+ * Old services omit the newer fields. Missing/null means unknown, never false/true. */
+function serviceStateOf(raw) {
+  const r = recordReply(raw)
+  if (!Number.isSafeInteger(r.proto) || r.proto < 1) fail('EINTEGRITY', 'invalid protocol version')
+  const state = {proto: r.proto}
+  for (const key of ['target', 'kernel_backend', 'request_identity', 'kernel', 'peer_appid']) {
+    if (r[key] != null && typeof r[key] !== 'string') fail('EINTEGRITY', 'invalid state ' + key)
+    state[key] = r[key] == null ? null : r[key]
+  }
+  for (const key of ['enforcing', 'call_context_api']) {
+    if (r[key] != null && typeof r[key] !== 'boolean') fail('EINTEGRITY', 'invalid state ' + key)
+    state[key] = r[key] == null ? null : r[key]
+  }
+  for (const key of ['http_served', 'http_rejected', 'apps', 'peer_pid']) {
+    if (r[key] != null && (!Number.isSafeInteger(r[key]) || r[key] < (key === 'peer_pid' ? -1 : 0)))
+      fail('EINTEGRITY', 'invalid state ' + key)
+    state[key] = r[key] == null ? null : r[key]
+  }
+  return Object.freeze(state)
+}
+
+function eventNumber(value) {
+  if (typeof value !== 'number' && !(typeof value === 'string' && /^[0-9]+$/.test(value)))
+    fail('EINTEGRITY', 'invalid event number')
+  const number = Number(value)
+  if (!Number.isSafeInteger(number) || number < 0) fail('EINTEGRITY', 'invalid event number')
+  return number
+}
 
 /*
  * 请求。httpx 由调用方注入，签名与 falcon 的 http.request 一致：
- *   httpx.request({url, method, headers, timeout}) -> {statusCode, data|body}
+ *   httpx.request({url, method, headers, timeout}) -> native {status, body} or bridge {statusCode, data}
  *
  * 为什么要求注入而不是直接摸全局：
  *   SDK 的既有约定是"不读全局、不扫设备"（见 docs/architecture.md）。
@@ -63,14 +97,20 @@ async function get(httpx, path, timeoutMs) {
   }
 
   if (!isRecord(reply)) fail('EIO', 'malformed reply')
-  if (reply.statusCode !== 200) {
+  const {statusCode, status: nativeStatus} = reply
+  if (statusCode !== undefined && nativeStatus !== undefined && statusCode !== nativeStatus)
+    fail('EINTEGRITY', 'conflicting HTTP status')
+  const status = statusCode === undefined ? nativeStatus : statusCode
+  if (!Number.isInteger(status) || status < 100 || status > 599) fail('EIO', 'invalid HTTP status')
+  if (status !== 200) {
     /* 403 表示调用方身份不可信，这是权限问题而不是服务不可用 */
-    if (reply.statusCode === 403) fail('EACCES', 'caller not trusted')
-    fail('EIO', 'unexpected status ' + reply.statusCode)
+    if (status === 403) fail('EACCES', 'caller not trusted')
+    fail('EIO', 'unexpected status ' + status)
   }
 
-  let text = reply.data
-  if (text === undefined) text = reply.body
+  let text = statusCode === undefined ? reply.body : reply.data
+  // Preserve the existing bridge body fallback; native replies must supply body.
+  if (statusCode !== undefined && text === undefined) text = reply.body
   if (typeof text !== 'string') fail('EIO', 'missing body')
   if (text.length > MAX_BODY) fail('EINTEGRITY', 'body too large')
 
@@ -149,6 +189,12 @@ const CAP_BIT = Object.freeze({
   'app.start_other': 42,
 })
 
+/* Each hex digit carries four bits. Decode only that digit to preserve 64-bit masks. */
+function maskHasBit(mask, bit) {
+  const index = mask.length - 1 - (bit >>> 2)
+  return index >= 0 && (Number.parseInt(mask[index], 16) & (1 << (bit & 3))) !== 0
+}
+
 export function createPermissions(options = {}) {
   check(isRecord(options), 'expected options object')
   const { http, timeoutMs = 2000 } = options
@@ -172,7 +218,7 @@ export function createPermissions(options = {}) {
   ])
 
   const api = {
-    /* 服务端是否可用。返回布尔，不抛错——这个函数本身要能安全地用于探测。 */
+    /* 仅探测查询通道可达性，不代表内核已强制执行或调用者身份可信。 */
     async available() {
       try {
         await get(http, '/v1/state', timeoutMs)
@@ -181,6 +227,9 @@ export function createPermissions(options = {}) {
         return false
       }
     },
+
+    /* 查询服务自报的状态。缺失字段为 null，绝不从 target/kernel 文本推断 enforcing。 */
+    async state() { return serviceStateOf(await get(http, '/v1/state', timeoutMs)) },
 
     /* 服务端支持的能力名清单。UI 据此动态渲染，不要硬编码。 */
     async listCapabilities() {
@@ -196,7 +245,7 @@ export function createPermissions(options = {}) {
      */
     async check(appid, capability) {
       const a = appidOf(appid), c = capOf(capability)
-      const r = await get(http, `/v1/check?appid=${a}&cap=${c}`, timeoutMs)
+      const r = recordReply(await get(http, `/v1/check?appid=${a}&cap=${c}`, timeoutMs))
       if (r.appid !== a || r.cap !== c) fail('EINTEGRITY', 'reply mismatch')
       return stateOf(r.state)
     },
@@ -204,7 +253,7 @@ export function createPermissions(options = {}) {
     /* 查一个 app 的全部能力态，返回冻结的普通对象。 */
     async query(appid) {
       const a = appidOf(appid)
-      const r = await get(http, `/v1/caps?appid=${a}`, timeoutMs)
+      const r = recordReply(await get(http, `/v1/caps?appid=${a}`, timeoutMs))
       if (r.appid !== a) fail('EINTEGRITY', 'reply mismatch')
       /*
        * 服务端给的是掩码（allow/deny/ask）。这里把它展开成逐项状态，
@@ -217,44 +266,44 @@ export function createPermissions(options = {}) {
           fail('EINTEGRITY', 'invalid mask')
         masks[key] = raw
       }
+      if (r.default_state !== undefined && r.default_state !== 'allow' && r.default_state !== 'deny')
+        fail('EINTEGRITY', 'invalid default policy')
+      const defaultState = r.default_state === undefined ? null : r.default_state
       const detail = Object.create(null)
       for (let i = 0; i < KNOWN.length; i++) {
         const name = KNOWN[i]
         /* 与内核侧的能力位顺序必须一致；索引即位号映射的输入 */
         const bit = CAP_BIT[name]
         if (bit === undefined) continue
-        const set = h => (BigInt('0x' + h) & (1n << BigInt(bit))) !== 0n
         /*
          * 判定顺序必须与内核 fsguard_cap_decide 完全一致：
-         * deny > ask > allow > 未置位即 deny。
+         * deny > ask > allow > 服务自报缺省；旧服务未提供缺省时保守 deny。
          * SDK 若用另一套顺序（比如 allow 优先），就会出现
          * "SDK 说能用、内核却拒绝"的分歧，而这种分歧在用户侧表现为
          * "点了允许还是被拦"，最难解释。
          */
-        detail[name] = set(masks.deny) ? 'deny'
-          : set(masks.ask) ? 'ask'
-          : set(masks.allow) ? 'allow' : 'deny'
+        detail[name] = maskHasBit(masks.deny, bit) ? 'deny'
+          : maskHasBit(masks.ask, bit) ? 'ask'
+          : maskHasBit(masks.allow, bit) ? 'allow' : (defaultState || 'deny')
       }
-      return Object.freeze({ appid: a, capabilities: Object.freeze(detail) })
+      return Object.freeze({ appid: a, capabilities: Object.freeze(detail), defaultState })
     },
 
     /*
-     * 申请把某项能力改成 want。
-     *
-     * 语义必须说清楚：这不是"立即生效"，而是"登记一个申请"。
-     * 真正的改变由 PM 应用里的用户确认后完成。
-     * 返回值里的 status 会明确告诉调用方当前处于什么阶段。
+     * 兼容的申请入口。当前真实 HTTP 服务固定 403 -> EACCES，不会登记申请。
+     * 若兼容服务返回成功，也必须完整回显参数才能接受；状态原样返回，不推断授权。
      */
     async request(appid, capability, want) {
       const a = appidOf(appid), c = capOf(capability)
       check(typeof want === 'string' && STATE_RE.test(want), 'invalid desired state')
-      const r = await get(
+      const r = recordReply(await get(
         http,
         `/v1/request?appid=${a}&cap=${c}&want=${want}`,
         timeoutMs,
-      )
-      const status = typeof r.status === 'string' ? r.status : 'unknown'
-      return Object.freeze({ appid: a, capability: c, want, status })
+      ))
+      if (r.appid !== a || r.cap !== c || r.want !== want) fail('EINTEGRITY', 'reply mismatch')
+      if (typeof r.status !== 'string' || !r.status.trim()) fail('EINTEGRITY', 'invalid request status')
+      return Object.freeze({ appid: a, capability: c, want, status: r.status })
     },
 
     /*
@@ -262,13 +311,13 @@ export function createPermissions(options = {}) {
      * since 参数当前未启用（服务端一次返回全部未读），保留是为了以后分页。
      */
     async events() {
-      const r = await get(http, '/v1/events', timeoutMs)
+      const r = recordReply(await get(http, '/v1/events', timeoutMs))
       if (!Array.isArray(r.events)) fail('EINTEGRITY', 'invalid events')
       return Object.freeze(r.events.map(e => {
         if (!isRecord(e)) fail('EINTEGRITY', 'invalid event')
         return Object.freeze({
-          seq: Number(e.seq),
-          timestamp: Number(e.ts),
+          seq: eventNumber(e.seq),
+          timestamp: eventNumber(e.ts),
           decision: e.decision === 0 ? 'allow' : e.decision === 1 ? 'ask' : 'deny',
           capability: typeof e.cap === 'string' ? e.cap : '',
           appid: typeof e.appid === 'string' ? e.appid : '',

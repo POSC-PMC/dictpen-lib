@@ -67,7 +67,7 @@ function run(parent, timeoutMs, fn, late) {
   })
 }
 
-/** Falcon framework request (not the unrelated Bashi `http` module). No global lookup. */
+/** Falcon native HTTP or framework bridge (not Bashi). No global lookup. */
 export function createFalconTransport(http, options = {}) {
   if (!record(options) || ![undefined,'milliseconds','seconds'].includes(options.timeoutUnit)) fail('EINVAL','Invalid Falcon HTTP options')
   if (options.redirectsDisabled!==true || typeof http?.request!=='function') return Object.freeze({})
@@ -77,14 +77,18 @@ export function createFalconTransport(http, options = {}) {
     if (timeoutUnit) q.timeout=timeoutUnit==='seconds' ? Math.ceil(timeoutMs/1000) : timeoutMs
     if (body!==undefined) q.data=body.buffer.slice(body.byteOffset,body.byteOffset+body.byteLength)
     const r=await http.request(q)
-    if (!record(r) || r.error || !Number.isInteger(r.statusCode) || r.statusCode<100 || r.statusCode>599) fail('EIO','Falcon HTTP failed')
-    let data=r.data
+    if (!record(r)) fail('EIO','Falcon HTTP failed')
+    const {statusCode,status:nativeStatus}=r
+    if (statusCode!==undefined && nativeStatus!==undefined && statusCode!==nativeStatus) fail('EINTEGRITY','Conflicting HTTP status')
+    const status=statusCode===undefined ? nativeStatus : statusCode
+    if (r.error || !Number.isInteger(status) || status<100 || status>599) fail('EIO','Falcon HTTP failed')
+    let data=statusCode===undefined ? r.body : r.data
     if (typeof data==='string') {
       if (data.length>maxBytes) fail('ENOSPC','Response exceeds byte limit')
       const s=encodeURIComponent(data), out=[]
       for (let i=0;i<s.length;i++) {if (out.length===maxBytes) fail('ENOSPC','Response exceeds byte limit');if (s[i]==='%') {out.push(parseInt(s.slice(i+1,i+3),16));i+=2} else out.push(s.charCodeAt(i))} data=new Uint8Array(out)
     } else if (!(data instanceof Uint8Array || data instanceof ArrayBuffer)) fail('ENOTSUP','Falcon response is not bytes or UTF-8 text')
-    return {status:r.statusCode,headers:r.headers,body:data}
+    return {status,headers:r.headers,body:data}
   }})
 }
 

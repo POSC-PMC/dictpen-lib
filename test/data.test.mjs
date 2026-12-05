@@ -3,14 +3,20 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto' // 仅作为测试预言机
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
+import { spawnSync } from 'node:child_process'
+import { mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises'
+import { dirname, join, relative } from 'node:path'
 import { createData, hashBytes } from '../dist/features/storage/universal/data.js'
 
-test('TypeScript 严格检查摘要、读取重载和禁止的输入（不生成文件）', t => {
-  const require=createRequire(import.meta.url);let ts
-  try { ts=require(process.env.SDK_TEST_TYPESCRIPT || 'typescript') } catch(e) { if(process.env.SDK_TEST_TYPESCRIPT)throw e;return t.skip('未安装可选 TypeScript 编译器') }
-  if (!ts.ScriptTarget) return t.skip('TypeScript 7 API 与旧测试夹具不兼容')
-  const filename=fileURLToPath(new URL('./data-contract.virtual.mts',import.meta.url)).replaceAll('\\','/')
-  const source=`import { createData, hashBytes } from '../dist/features/storage/universal/data.js'
+test('TypeScript 严格检查摘要、读取重载和禁止的输入（不生成构建文件）', async t => {
+  const require=createRequire(import.meta.url)
+  const compiler=join(dirname(require.resolve(process.env.SDK_TEST_TYPESCRIPT ? process.env.SDK_TEST_TYPESCRIPT + '/package.json' : 'typescript/package.json')), 'bin/tsc')
+  const tests=fileURLToPath(new URL('../build/tests/', import.meta.url))
+  await mkdir(tests,{recursive:true})
+  const root=await mkdtemp(join(tests,'data-contract-'))
+  t.after(()=>rm(root,{recursive:true,force:true}))
+  const entry=relative(root,fileURLToPath(new URL('../dist/features/storage/universal/data.js',import.meta.url))).replaceAll('\\','/')
+  const source=`import { createData, hashBytes } from '${entry}'
     const h: string = hashBytes(new Uint8Array(0)); hashBytes(new ArrayBuffer(0), 'md5');
     // @ts-expect-error 仅接受二进制
     hashBytes('text');
@@ -19,11 +25,10 @@ test('TypeScript 严格检查摘要、读取重载和禁止的输入（不生成
     const d = createData(); const b: Promise<Uint8Array> = d.readFile('a'); const s: Promise<string> = d.readFile('a','utf8');
     // @ts-expect-error 不接受物理路径或 SQLite exec 句柄
     (await d.openDatabase()).exec('anything');`
-  const opts={strict:true,noEmit:true,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.NodeNext,moduleResolution:ts.ModuleResolutionKind.NodeNext,types:[]}
-  const host=ts.createCompilerHost(opts),orig=host.getSourceFile.bind(host)
-  host.getSourceFile=(name,...args)=>name.replaceAll('\\','/')===filename?ts.createSourceFile(name,source,opts.target,true):orig(name,...args)
-  const program=ts.createProgram([filename],opts,host)
-  assert.deepEqual(ts.getPreEmitDiagnostics(program).map(d=>ts.flattenDiagnosticMessageText(d.messageText,'\n')),[])
+  await writeFile(join(root,'contract.mts'),source)
+  await writeFile(join(root,'tsconfig.json'),JSON.stringify({compilerOptions:{strict:true,noEmit:true,target:'ES2022',module:'NodeNext',moduleResolution:'NodeNext',types:[]},files:['contract.mts']}))
+  const result=spawnSync(process.execPath,[compiler,'--project',join(root,'tsconfig.json')],{cwd:root,encoding:'utf8',timeout:120000})
+  assert.equal(result.status,0,result.stderr+result.stdout)
 })
 
 const fails = (p, code) => assert.rejects(p, e => e.code === code)
