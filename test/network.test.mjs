@@ -182,3 +182,38 @@ test('trusted verifier authenticates exact bytes before parsing; release metadat
 test('failed staged update never replaces active assets; whole package never fetched',async()=>{
   const u=updater(),old=u.add('1',{'assets/a.txt':'ok'}),bad=u.add('2',{'assets/a.txt':'no'});u.files.set(`${H}/${hash(bytes('no'))}`,bytes('xx'));const n=u.make();u.set(old);await n.stageUpdate(await n.checkUpdate());n.activateUpdate('1');u.set(bad);await assert.rejects(n.stageUpdate(await n.checkUpdate()),err('EINTEGRITY'));assert.throws(()=>n.activateUpdate('2'),err('EINVAL'));assert.deepEqual(n.readAsset('assets/a.txt'),bytes('ok'))
 })
+
+// Native ES-module shape from the API contract; these fixtures are not device observations.
+test('documented native Falcon status/body normalizes to UTF-8 bytes without bridge response keys', async () => {
+  const sent = []
+  const http = {request(q) {
+    sent.push(q)
+    return {status: 200, headers: {'Content-Type': 'text/plain'}, body: '原生 HTTP'}
+  }}
+  const n = factory(createFalconTransport(http, {redirectsDisabled: true}))
+  const result = await n.request({url: U, headers: {Accept: 'text/plain'}, timeoutMs: 1001})
+  assert.equal(result.status, 200)
+  assert.deepEqual(result.body, bytes('原生 HTTP'))
+  assert.equal(result.headers['content-type'], 'text/plain')
+  assert.deepEqual(sent, [{url: U, method: 'GET', headers: {accept: 'text/plain'}}])
+})
+
+test('documented native Falcon 403 remains an HTTP response rather than a malformed-host error', async () => {
+  const http = {request() {
+    return {status: 403, headers: {'Content-Type': 'application/json'}, body: '{"err":"denied"}'}
+  }}
+  const n = factory(createFalconTransport(http, {redirectsDisabled: true}))
+  const result = await n.request({url: U})
+  assert.equal(result.status, 403)
+  assert.deepEqual(result.body, bytes('{"err":"denied"}'))
+})
+
+for (const [statusCode, status] of [[200, 403], [403, 200]]) {
+  test(`conflicting Falcon statusCode=${statusCode}/status=${status} fails integrity instead of choosing a provider`, async () => {
+    const http = {request() {
+      return {statusCode, status, headers: {}, data: 'not authorized', body: 'not authorized'}
+    }}
+    const n = factory(createFalconTransport(http, {redirectsDisabled: true}))
+    await assert.rejects(n.request({url: U}), err('EINTEGRITY'))
+  })
+}

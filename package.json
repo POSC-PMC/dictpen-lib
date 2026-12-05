@@ -13,7 +13,8 @@
   "exports": {
     "./*": {
       "types": "./dist/features/*/index.d.ts",
-      "import": "./dist/features/*/index.js"
+      "import": "./dist/features/*/index.js",
+      "default": "./dist/features/*/index.js"
     }
   },
   "scripts": {
@@ -22,11 +23,12 @@
     "format": "pnpm format:oxfmt && pnpm format:clice",
     "format:oxfmt": "oxfmt . '!third_party/**'",
     "format:clice": "find features -path '*/native/*' -type f \\( -name '*.cpp' -o -name '*.cc' -o -name '*.c' -o -name '*.h' -o -name '*.hpp' \\) -exec clice format --workspace . {} +",
-    "test": "tsc && node --test"
+    "test": "tsc && node --test --test-concurrency=1"
   },
   "dependencies": {
     "@inquirer/prompts": "^8.8.1",
-    "commander": "^15.1.0"
+    "commander": "^15.1.0",
+    "compressing": "1.10.3"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
@@ -34,6 +36,7 @@
     "oxlint": "^1.95.0",
     "typescript": "^7.0.2"
   },
+  "engines": { "node": ">=22.13.0" },
   "devEngines": {
     "packageManager": {
       "name": "pnpm",

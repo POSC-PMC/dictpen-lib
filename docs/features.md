@@ -9,5 +9,6 @@
 | `features/media/` | `createMedia` | 键盘、扫描、音视频、录音、剪贴板、提示音、电量/网络事件 |
 | `features/power/` | `createPower` | 只返回 0–100 的显式电量读取 |
 | `features/benchmark/` | `createBenchmark` | 空白、内存、显式提交三种回调间隔采样 |
+| `features/pm/` | `createPermissions` | 权限状态查询、申请、审计事件；纯 JS，走本机回环 HTTP |
 
 每个目录的 `universal/` 是实现；`<target>/` 只在该目标需要覆盖时存在。不要跨目录借用未声明的实现；目标原生库由 `make`/`generate` 处理。

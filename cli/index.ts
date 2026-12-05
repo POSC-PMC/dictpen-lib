@@ -4,12 +4,13 @@ import { Command } from "commander";
 import { copyFile, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildProject } from "./build.js";
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const configPath = resolve("dictpen-lib.json");
 const nativeRoot = join(packageRoot, "dist", "native");
 const libraryName = (feature: string) => `libjsapi_dictpenlib_${feature}.so`;
-const jsOnlyFeatures = new Set(["core", "storage", "http", "camera", "media", "power", "benchmark"]);
+const jsOnlyFeatures = new Set(["core", "storage", "http", "camera", "media", "power", "benchmark", "pm"]);
 
 async function directories(path: string): Promise<string[]> {
   try {
@@ -27,7 +28,7 @@ function isNotFound(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT";
 }
 
-async function readConfig(): Promise<{ features: string[] }> {
+async function readConfig(): Promise<{ features: string[]; [key: string]: unknown }> {
   let contents;
   try {
     contents = await readFile(configPath, "utf8");
@@ -55,7 +56,7 @@ async function readConfig(): Promise<{ features: string[] }> {
   ) {
     throw new Error("Invalid configuration: features must be an array of unique feature names.");
   }
-  return { features: config.features };
+  return config as { features: string[]; [key: string]: unknown };
 }
 
 const program = new Command();
@@ -69,18 +70,17 @@ program
   .option("--features <features>", "comma-separated feature names; empty to clear")
   .action(async (options: { features?: string }) => {
     const available = await directories(join(packageRoot, "dist", "features"));
+    let existing: { features: string[]; [key: string]: unknown } = { features: [] };
+    try { existing = await readConfig(); }
+    catch (error) {
+      if (!(error instanceof Error) || !error.message.startsWith("Configuration not found;")) throw error;
+    }
     let features;
     if (options.features !== undefined) {
       features =
         options.features === "" ? [] : options.features.split(",").map((name) => name.trim());
     } else {
-      let selected: string[] = [];
-      try {
-        selected = (await readConfig()).features;
-      } catch (error) {
-        if (!(error instanceof Error) || !error.message.startsWith("Configuration not found;"))
-          throw error;
-      }
+      const selected = existing.features;
       features = await checkbox({
         message: "Select features",
         choices: available.map((name) => ({ name, value: name, checked: selected.includes(name) })),
@@ -89,7 +89,7 @@ program
     const invalid = features.find((name) => !available.includes(name));
     if (invalid !== undefined) throw new Error(`Unavailable feature: ${invalid}`);
     if (new Set(features).size !== features.length) throw new Error("Duplicate feature selection.");
-    await writeFile(configPath, `${JSON.stringify({ features }, null, 2)}\n`);
+    await writeFile(configPath, `${JSON.stringify({ ...existing, features }, null, 2)}\n`);
     console.log("Configuration saved to dictpen-lib.json.");
   });
 
@@ -102,18 +102,16 @@ program
     const available = await directories(join(packageRoot, "dist", "features"));
     const invalid = features.find((name) => !available.includes(name));
     if (invalid !== undefined) throw new Error(`Unavailable feature: ${invalid}`);
-    const targets = await directories(nativeRoot);
-    if (!targets.length)
+    const nativeFeatures = features.filter(feature => !jsOnlyFeatures.has(feature));
+    const targets = nativeFeatures.length ? await directories(nativeRoot) : [];
+    if (nativeFeatures.length && !targets.length)
       throw new Error("No native targets found; build the native libraries first.");
-    const target =
-      options.target ??
-      (await select({
-        message: "Select target platform",
-        choices: targets.map((name) => ({ name, value: name })),
-      }));
-    if (!targets.includes(target)) throw new Error(`Unavailable target: ${target}`);
+    const target = options.target ?? (nativeFeatures.length
+      ? await select({ message: "Select target platform", choices: targets.map(name => ({ name, value: name })) })
+      : "JavaScript-only");
+    if (nativeFeatures.length && !targets.includes(target)) throw new Error(`Unavailable target: ${target}`);
     const source = join(nativeRoot, target);
-    const entries = await readdir(source, { withFileTypes: true });
+    const entries = nativeFeatures.length ? await readdir(source, { withFileTypes: true }) : [];
     for (const feature of features) {
       if (jsOnlyFeatures.has(feature)) continue;
       if (!entries.some((entry) => entry.name === libraryName(feature) && entry.isFile())) {
@@ -137,6 +135,18 @@ program
       copied++;
     }
     console.log(`Generated ${copied} native libraries for ${target} in ./libs.`);
+  });
+
+program
+  .command("build [project]")
+  .description("Compile and package a Falcon application per configured target")
+  .option("--target <target>", "build one configured target")
+  .option("--all", "build all configured targets")
+  .option("--appid <appid>", "override only the staged application identity")
+  .option("--node <path>", "local Node 18 executable for Falcon (PENSDK_NODE18)")
+  .option("--falcon-cli <path>", "local aiot-vue-cli entry (PENSDK_AIOT_CLI)")
+  .action(async (project: string = ".", options: { target?: string; all?: boolean; node?: string; falconCli?: string; appid?: string }) => {
+    await buildProject(project, options);
   });
 
 try {

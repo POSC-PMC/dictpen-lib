@@ -29,12 +29,14 @@ async function fixture(t) {
   return { project, pkg, run };
 }
 
-test("CLI entry point runs directly as an executable", async (t) => {
+test("CLI entry runs through Node on Windows and as an executable on POSIX", async (t) => {
   const { project, pkg } = await fixture(t);
-  const result = spawnSync(join(pkg, "dist", "cli", "index.js"), ["configure", "--features", "helloworld"], {
+  const executable = join(pkg, "dist", "cli", "index.js");
+  const result = spawnSync(process.platform === "win32" ? process.execPath : executable,
+    [...(process.platform === "win32" ? [executable] : []), "configure", "--features", "helloworld"], {
     cwd: project,
     encoding: "utf8",
-    timeout: 5000,
+    timeout: 30000,
   });
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(JSON.parse(await readFile(join(project, "dictpen-lib.json"), "utf8")), {
@@ -83,4 +85,15 @@ test("generate rejects missing or invalid configuration", async (t) => {
   assert.match(run("generate", "--target", "cvi").stderr, /run configure first/);
   await writeFile(join(project, "dictpen-lib.json"), '{"features":["../escape"]}');
   assert.match(run("generate", "--target", "cvi").stderr, /Invalid configuration/);
+});
+
+test("JavaScript-only generation needs no native build and configure preserves build settings", async (t) => {
+  const { project, pkg, run } = await fixture(t);
+  await mkdir(join(pkg, "dist/features/pm"));
+  await rm(join(pkg, "dist/native"), { recursive: true });
+  const build = { targets: { arm: { arch: "arm", quickjs: "20200705", bigNum: false } } };
+  await writeFile(join(project, "dictpen-lib.json"), JSON.stringify({ features: ["pm"], build }));
+  assert.equal(run("generate").status, 0);
+  assert.equal(run("configure", "--features", "pm").status, 0);
+  assert.deepEqual(JSON.parse(await readFile(join(project, "dictpen-lib.json"), "utf8")).build, build);
 });

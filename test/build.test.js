@@ -1,0 +1,139 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtemp, mkdir, writeFile, readFile, symlink, rm, readdir } from 'node:fs/promises';
+import { resolve, join } from 'node:path';
+import { createRequire } from 'node:module';
+
+test('legacy bundlers can resolve ESM feature paths without requiring their code', () => {
+  assert.equal(createRequire(import.meta.url).resolve('dictpen-lib/core'), resolve('dist/features/core/index.js'));
+});
+
+const cli = resolve('dist/cli/index.js');
+const workerNode = process.env.PENSDK_NODE18 ?? process.execPath;
+async function fixture(t) {
+  await mkdir(resolve('build/tests'), { recursive: true });
+  const base = await mkdtemp(resolve('build/tests/app with spaces-'));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const project = join(base, 'project');
+  const falcon = join(base, 'falcon');
+  await mkdir(join(project, 'src'), { recursive: true });
+  await mkdir(join(falcon, 'src/libs'), { recursive: true });
+  await mkdir(join(falcon, 'src/steps'), { recursive: true });
+  await writeFile(join(project, 'package.json'), JSON.stringify({ appid: '8000000000000996', version: '1.0.0', quickjs: { version: '20200705', bigNum: false } }));
+  await writeFile(join(project, 'src/app.js'), 'export default {}');
+  await writeFile(join(project, 'private.txt'), 'must not be staged');
+  await writeFile(join(project, '.gitignore'), 'build/\ndist/\n');
+  await mkdir(join(project, 'node_modules'));
+  await writeFile(join(project, 'dictpen-lib.json'), JSON.stringify({ features: ['core', 'pm'], build: {
+    targets: { arm: { arch: 'arm', quickjs: '20200705', bigNum: false }, arm64: { arch: 'aarch64', quickjs: '20200705', bigNum: false } },
+    inputs: ['src'],
+  } }));
+  await writeFile(join(falcon, 'package.json'), '{"name":"aiot-vue-cli","version":"1.0.32"}');
+  await writeFile(join(falcon, 'src/cli.js'), 'throw Error("SDK must not invoke telemetry CLI")');
+  await writeFile(join(falcon, 'src/libs/appinfo.js'), `let root; exports.init=async p=>{root=p;return true}; exports.isValidRoot=()=>true; exports.getAppRoot=()=>root; exports.getFalconBuildDir=()=>require('path').join(root,'.falcon_'); exports.getBuildTempFileDir=()=>require('path').join(root,'.falcon_tmp'); exports.getAppPackageInfo=()=>require(require('path').join(root,'package.json'));`);
+  await writeFile(join(falcon, 'src/libs/share.js'), 'exports.internalModules=[]');
+  await writeFile(join(falcon, 'src/steps/build.js'), `module.exports=async()=>{const f=require('fs'),p=require('path'),i=require('../libs/appinfo'); if(process.cwd()!==i.getAppRoot())throw Error('wrong cwd'); if(f.existsSync(p.join(process.cwd(),'private.txt')))throw Error('copied private file'); f.writeFileSync(p.join(i.getFalconBuildDir(),'app.js'),'compiled')}`);
+  await writeFile(join(falcon, 'src/steps/qjsc.js'), `module.exports=async()=>{const f=require('fs'),p=require('path'),i=require('../libs/appinfo');f.writeFileSync(p.join(i.getFalconBuildDir(),'app.js.bin'),'bytecode:'+i.getAppPackageInfo().dictpenTarget); f.unlinkSync(p.join(i.getFalconBuildDir(),'app.js'))}`);
+  await writeFile(join(falcon, 'src/steps/manifest.js'), `exports.generate=async()=>{const f=require('fs'),p=require('path'),i=require('../libs/appinfo'),c=require('crypto'),pkg=i.getAppPackageInfo(),data=f.readFileSync(p.join(i.getFalconBuildDir(),'app.js.bin')); f.writeFileSync(p.join(i.getFalconBuildDir(),'manifest.json'),JSON.stringify({appid:pkg.appid,version:pkg.version,cert:{'app.js.bin':{size:data.length,md5:c.createHash('md5').update(data).digest('hex')}}}))}`);
+  const run = (...args) => spawnSync(process.execPath, [cli, 'build', project, '--node', workerNode, '--falcon-cli', join(falcon, 'src/cli.js'), ...args], { encoding: 'utf8', timeout: 120000 });
+  return { project, falcon, run };
+}
+
+test('build stages only declared inputs and publishes distinct packages per target', async t => {
+  const { project, run } = await fixture(t);
+  const result = run('--all');
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  const hashes = [];
+  for (const target of ['arm', 'arm64']) {
+    const output = join(project, 'dist/device', target, '8000000000000996.1_0_0.amr');
+    const data = await readFile(output);
+    assert.equal(data.readUInt32LE(0), 0x04034b50);
+    const report = JSON.parse(await readFile(output + '.json', 'utf8'));
+    assert.equal(report.target, target);
+    assert.equal(report.quickjs, '20200705');
+    hashes.push(report.sha256);
+  }
+  assert.notEqual(hashes[0], hashes[1]);
+  assert.equal(await readFile(join(project, 'private.txt'), 'utf8'), 'must not be staged');
+});
+
+test('explicit test appid changes only the staged application identity', async t => {
+  const { project, run } = await fixture(t);
+  const result = run('--target', 'arm64', '--appid', '8000000000000995');
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  const report = JSON.parse(await readFile(join(project, 'dist/device/arm64/8000000000000995.1_0_0.amr.json'), 'utf8'));
+  assert.equal(report.appid, '8000000000000995');
+  assert.equal(JSON.parse(await readFile(join(project, 'package.json'), 'utf8')).appid, '8000000000000996');
+});
+
+test('build failure preserves the previous package and reports the failing step', async t => {
+  const { project, falcon, run } = await fixture(t);
+  const output = join(project, 'dist/device/arm/8000000000000996.1_0_0.amr');
+  await mkdir(join(project, 'dist/device/arm'), { recursive: true });
+  await writeFile(output, 'last known good');
+  await writeFile(join(falcon, 'src/steps/qjsc.js'), 'module.exports=async()=>{throw Error("qjsc fixture failure")}');
+  const result = run('--target', 'arm');
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /qjsc fixture failure/);
+  assert.equal(await readFile(output, 'utf8'), 'last known good');
+});
+
+test('build rejects traversal and unknown targets before creating output', async t => {
+  const { project, run } = await fixture(t);
+  assert.match(run('--target', '../bad').stderr, /target/i);
+  assert.match(run('--target', 'missing').stderr, /target/i);
+  const config = JSON.parse(await readFile(join(project, 'dictpen-lib.json'), 'utf8'));
+  config.build.inputs = ['../private'];
+  await writeFile(join(project, 'dictpen-lib.json'), JSON.stringify(config));
+  assert.match(run('--target', 'arm').stderr, /input/i);
+  await assert.rejects(readdir(join(project, 'dist')), { code: 'ENOENT' });
+});
+
+test('publication report failure does not replace the previous AMR', async t => {
+  const { project, run } = await fixture(t);
+  const output = join(project, 'dist/device/arm/8000000000000996.1_0_0.amr');
+  await mkdir(output + '.json', { recursive: true });
+  await writeFile(output, 'last known good');
+  const result = run('--target', 'arm');
+  assert.notEqual(result.status, 0);
+  assert.equal(await readFile(output, 'utf8'), 'last known good');
+});
+
+test('actual target outputs must remain ignored despite parent ignore exceptions', async t => {
+  const { project, run } = await fixture(t);
+  spawnSync('git', ['init', '--quiet'], { cwd: project });
+  await writeFile(join(project, '.gitignore'), 'build/\ndist/device/*\n!dist/device/arm/\n');
+  const result = run('--target', 'arm');
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Git-ignored/);
+  await assert.rejects(readFile(join(project, 'dist/device/arm/8000000000000996.1_0_0.amr')), { code: 'ENOENT' });
+});
+
+test('unregistered features cannot become Makefile management targets', async t => {
+  const { project, run } = await fixture(t);
+  const config = JSON.parse(await readFile(join(project, 'dictpen-lib.json'), 'utf8'));
+  config.features = ['clean'];
+  await writeFile(join(project, 'dictpen-lib.json'), JSON.stringify(config));
+  const result = run('--target', 'arm');
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Unavailable feature: clean/);
+  await assert.rejects(readdir(join(project, 'build')), { code: 'ENOENT' });
+});
+
+test('Falcon rejects a non-Node-18 runtime before staging', { skip: process.versions.node.startsWith('18.') }, async t => {
+  const { project, run } = await fixture(t);
+  const result = run('--target', 'arm', '--node', process.execPath);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Node 18/);
+  await assert.rejects(readdir(join(project, 'build')), { code: 'ENOENT' });
+});
+
+test('build rejects invalid certs rather than blessing modified compiled code', async t => {
+  const { project, falcon, run } = await fixture(t);
+  await writeFile(join(falcon, 'src/steps/manifest.js'), `exports.generate=async()=>{const f=require('fs'),p=require('path'),i=require('../libs/appinfo');f.writeFileSync(p.join(i.getFalconBuildDir(),'manifest.json'),JSON.stringify({appid:'8000000000000996',version:'1.0.0',cert:{'app.js.bin':{size:0,md5:'bad'}}}))}`);
+  const result = run('--target', 'arm64');
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /cert/i);
+  await assert.rejects(readFile(join(project, 'dist/device/arm64/8000000000000996.1_0_0.amr')), { code: 'ENOENT' });
+});

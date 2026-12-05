@@ -107,7 +107,7 @@ const MD_K = Array.from({length:64},(_,i)=>Math.floor(Math.abs(Math.sin(i+1))*0x
 const MD_S = [7,12,17,22,5,9,14,20,4,11,16,23,6,10,15,21]
 const ror = (n,k) => (n>>>k)|(n<<(32-k))
 function algorithm(a) { if (a!=='md5' && a!=='sha256') invalid(); return a }
-export function hashBytes(bytes, algorithmName='sha256') {
+export function hashBytes(bytes: Uint8Array | ArrayBuffer, algorithmName: 'sha256' | 'md5' = 'sha256'): string {
   const little=algorithm(algorithmName)==='md5'
   if(bytes instanceof ArrayBuffer) bytes=new Uint8Array(bytes)
   if(!(bytes instanceof Uint8Array)) invalid()
@@ -226,7 +226,7 @@ export function createData(config={}) {
   }
   const api={
     supports,
-    async readFile(p,encoding) { path(p);if(encoding!==undefined && encoding!=='utf8') invalid();return access(false,v=>{
+    async readFile<Encoding extends 'utf8' | undefined = undefined>(p: string, encoding?: Encoding): Promise<Encoding extends 'utf8' ? string : Uint8Array> { path(p);if(encoding!==undefined && encoding!=='utf8') invalid();return access(false,v=>{
       const h=entry(v,p,'file').hex;if(!encoding)return fromHex(h)
       try {return decodeURIComponent(h.replace(/../g,'%$&'))} catch {fail('EINVAL','文件并非有效的 UTF-8 文本')}
     }) },
