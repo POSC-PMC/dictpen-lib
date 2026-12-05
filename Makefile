@@ -1,4 +1,4 @@
-FEATURES := helloworld
+FEATURES := helloworld os
 include make/targets.mk
 
 BUILD_TARGETS := $(if $(strip $(TARGET)),$(TARGET),$(TARGETS))

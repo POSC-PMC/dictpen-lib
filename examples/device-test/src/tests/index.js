@@ -1,4 +1,5 @@
 import { framework } from "./framework";
-import { native } from "./native";
+import { helloWorldTests } from "./helloworld";
+import { osTests } from "./os";
 
-export const suites = [framework, native];
+export const suites = [framework, helloWorldTests, osTests];
