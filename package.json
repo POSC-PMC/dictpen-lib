@@ -26,7 +26,9 @@
   },
   "dependencies": {
     "@inquirer/prompts": "^8.8.1",
-    "commander": "^15.1.0"
+    "buffer": "^6.0.3",
+    "commander": "^15.1.0",
+    "querystring-browser": "^1.0.4"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
