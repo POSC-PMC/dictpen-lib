@@ -6,7 +6,9 @@
       "dictpen-lib/helloworld": "../../dist/features/helloworld/index.js",
       "dictpen-lib/querystring": "node_modules/dictpen-lib/dist/features/querystring/index.js",
       "dictpen-lib/buffer": "node_modules/dictpen-lib/dist/features/buffer/index.js",
-      "buffer": "node_modules/buffer/index.js"
+      "buffer": "node_modules/buffer/index.js",
+      "dictpen-lib/helloworld": "node_modules/dictpen-lib/dist/features/helloworld/index.js",
+      "dictpen-lib/os": "node_modules/dictpen-lib/dist/features/os/index.js"
     }
   }
 }
