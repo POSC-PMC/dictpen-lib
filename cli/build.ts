@@ -22,7 +22,7 @@ export interface BuildContext {
 }
 export interface BuildOptions { target?: string; all?: boolean; node?: string; falconCli?: string; appid?: string }
 const sdkRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const jsOnly = new Set(["core", "storage", "http", "camera", "media", "power", "benchmark", "pm"]);
+const jsOnly = new Set(["core", "storage", "http", "camera", "media", "power", "benchmark", "pm", "openfalcon"]);
 const namePattern = /^[a-zA-Z0-9_-]+$/;
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 

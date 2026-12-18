@@ -90,10 +90,12 @@ test("generate rejects missing or invalid configuration", async (t) => {
 test("JavaScript-only generation needs no native build and configure preserves build settings", async (t) => {
   const { project, pkg, run } = await fixture(t);
   await mkdir(join(pkg, "dist/features/pm"));
+  await mkdir(join(pkg, "dist/features/openfalcon"));
   await rm(join(pkg, "dist/native"), { recursive: true });
   const build = { targets: { arm: { arch: "arm", quickjs: "20200705", bigNum: false } } };
-  await writeFile(join(project, "dictpen-lib.json"), JSON.stringify({ features: ["pm"], build }));
-  assert.equal(run("generate").status, 0);
-  assert.equal(run("configure", "--features", "pm").status, 0);
+  await writeFile(join(project, "dictpen-lib.json"), JSON.stringify({ features: ["pm", "openfalcon"], build }));
+  const generated = run("generate");
+  assert.equal(generated.status, 0, generated.stderr);
+  assert.equal(run("configure", "--features", "pm,openfalcon").status, 0);
   assert.deepEqual(JSON.parse(await readFile(join(project, "dictpen-lib.json"), "utf8")).build, build);
 });

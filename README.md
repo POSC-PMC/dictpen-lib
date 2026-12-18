@@ -70,8 +70,9 @@ import helloWorld from "dictpen-lib/helloworld";
 | `features/camera` | `createCamera` | 相机端口的授权、取消和销毁外观 |
 | `features/media` | `createMedia` | 键盘、扫描、音视频、录音、剪贴板、提示音、事件 |
 | `features/power` | `createPower` | 0–100 的显式电量读取 |
-| `features/benchmark` | `createBenchmark` | 空白、内存、显式提交的回调间隔采样 |
+| `features/benchmark` | `createBenchmark` / `summarizeFrameSamples` | 回调间隔采样；区分目标预算、引擎读回和呈现证据的统计 |
 | `features/pm` | `createPermissions` | 服务状态、权限策略查询和审计；HTTP 申请的拒绝会准确报错，授权由认证管理端处理 |
+| `features/openfalcon` | `createOpenFalconSDK` / `createOpenFalconStorage` | 显式注入 OpenFalcon 运行时与 KV，复用私有逻辑卷，区分能力声明与实际支持 |
 | `features/helloworld` | `helloWorld` | 原生模块最小示例 |
 
 纯 JS 功能不附带 `.so`；`configure` 选中它们时只生成配置，`generate` 只复制有原生实现的 feature。`features/<feature>/native/` 下的 C++ 模块按上文 Makefile 规则构建。公共 TypeScript 声明随 `tsc` 输出；`pnpm typecheck` 做严格检查。
@@ -82,6 +83,10 @@ PM 的 `available()` 仅表示查询通道可达；使用 `state()` 查看服务
 import {createCamera} from "dictpen-lib/camera";
 import {createPenSDK} from "dictpen-lib/core";
 ```
+
+OpenFalcon 应用可以使用 `import { createOpenFalconSDK } from "dictpen-lib/openfalcon"`，由应用注入实际 `openfalcon` 和 `storage` 模块。入口不自动绑定 HTTP，也不猜测机型或 ABI；六个 POSC-PMC 仓库的整合范围、许可来源、接口差异与示例见 [POSC-PMC 融合说明](docs/posc-integration.md)。[独立设备测试](examples/openfalcon-device-test/README.md) 可在已核对的原厂 Falcon 上验证 JS 契约和真实存储，不能替代 OpenFalcon native 验收。
+
+补充融合来源 [PenScheduler](docs/penscheduler-integration.md) 的性能证据经验已落实到 `summarizeFrameSamples`；该纯计算入口不会修改系统帧率。
 
 ## 开发构建
 

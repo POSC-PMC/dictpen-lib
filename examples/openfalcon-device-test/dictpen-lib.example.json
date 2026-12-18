@@ -1,0 +1,9 @@
+{
+  "features": ["core", "storage", "openfalcon", "benchmark"],
+  "build": {
+    "targets": {
+      "x7p": { "arch": "aarch64", "quickjs": "20200705", "bigNum": false }
+    },
+    "inputs": ["src", "tsconfig.json"]
+  }
+}

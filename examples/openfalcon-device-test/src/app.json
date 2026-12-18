@@ -1,0 +1,4 @@
+{
+  "pages": { "index": "pages/index/index.js", "exit": "pages/exit/exit.js" },
+  "options": { "style": { "lessPaths": [], "theme": "theme-dark" } }
+}

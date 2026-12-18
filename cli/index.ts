@@ -10,7 +10,7 @@ const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const configPath = resolve("dictpen-lib.json");
 const nativeRoot = join(packageRoot, "dist", "native");
 const libraryName = (feature: string) => `libjsapi_dictpenlib_${feature}.so`;
-const jsOnlyFeatures = new Set(["core", "storage", "http", "camera", "media", "power", "benchmark", "pm"]);
+const jsOnlyFeatures = new Set(["core", "storage", "http", "camera", "media", "power", "benchmark", "pm", "openfalcon"]);
 
 async function directories(path: string): Promise<string[]> {
   try {

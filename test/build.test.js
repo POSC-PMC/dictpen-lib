@@ -25,7 +25,7 @@ async function fixture(t) {
   await writeFile(join(project, 'private.txt'), 'must not be staged');
   await writeFile(join(project, '.gitignore'), 'build/\ndist/\n');
   await mkdir(join(project, 'node_modules'));
-  await writeFile(join(project, 'dictpen-lib.json'), JSON.stringify({ features: ['core', 'pm'], build: {
+  await writeFile(join(project, 'dictpen-lib.json'), JSON.stringify({ features: ['core', 'pm', 'openfalcon'], build: {
     targets: { arm: { arch: 'arm', quickjs: '20200705', bigNum: false }, arm64: { arch: 'aarch64', quickjs: '20200705', bigNum: false } },
     inputs: ['src'],
   } }));
