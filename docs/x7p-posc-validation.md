@@ -12,7 +12,7 @@
 | 页面运行时 | Falcon 1.6.3；API 1；model 自报 `IoT Miniapp` |
 | 逻辑画布 | 页面实际回执与截图均为 936×280 |
 | 固件发行版本 | unknown；未将 OS 版本或其他任务记录补作发行版本 |
-| 被测 SDK | 以 PR 基础修订 `bddbe1e1d049374ba660dd60718d7b40bc97dbc7` 建立隔离工作树，仅加入本轮 OpenFalcon / PenScheduler 相关增量；原工作区的其他未提交改动未带入最终构建 |
+| 被测 SDK | 实现源码修订 `243765f7ff772101c27e4300628ec74068bf4295`；基础为 `bddbe1e1d049374ba660dd60718d7b40bc97dbc7`。隔离工作树仅加入本轮 OpenFalcon / PenScheduler 增量，原工作区的其他未提交改动未带入最终构建 |
 | 工具 | SDK Node 24.18.1；Falcon 编译进程 Node 18.20.8；aiot-vue-cli 1.0.32；falcon-ui 1.0.3 |
 | 应用 | `SDK Contract Test`；AppID `8000000000000986`；版本 **0.1.3** |
 | 打包配置 | `aarch64` profile；QuickJS `20200705`、bigNum=false；纯 JS，无 native ELF |
