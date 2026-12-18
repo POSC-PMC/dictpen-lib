@@ -7,3 +7,12 @@ dictpen-lib.json
 *.log
 coverage/
 *.tsbuildinfo
+*.amr
+*.so
+*.so.*
+*.dll
+*.dylib
+*.a
+*.o
+*.obj
+*.js.bin
