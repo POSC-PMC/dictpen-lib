@@ -1,2 +1,2 @@
 // @ts-nocheck
-export { createPower } from './power.js'
+export { createPower } from "./power.js";

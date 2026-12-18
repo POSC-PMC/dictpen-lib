@@ -7,7 +7,8 @@
     "dictpen-lib": "./dist/cli/index.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "features/*/feature.json"
   ],
   "type": "module",
   "exports": {
@@ -23,12 +24,14 @@
     "format": "pnpm format:oxfmt && pnpm format:clice",
     "format:oxfmt": "oxfmt . '!third_party/**'",
     "format:clice": "find features -path '*/native/*' -type f \\( -name '*.cpp' -o -name '*.cc' -o -name '*.c' -o -name '*.h' -o -name '*.hpp' \\) -exec clice format --workspace . {} +",
-    "test": "tsc && node --test --test-concurrency=1"
+    "test": "tsc && node --test --test-concurrency=1 \"test/*.test.*\""
   },
   "dependencies": {
     "@inquirer/prompts": "^8.8.1",
+    "buffer": "^6.0.3",
     "commander": "^15.1.0",
-    "compressing": "1.10.3"
+    "compressing": "1.10.3",
+    "querystring-browser": "^1.0.4"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
@@ -36,13 +39,15 @@
     "oxlint": "^1.95.0",
     "typescript": "^7.0.2"
   },
-  "engines": { "node": ">=22.13.0" },
   "devEngines": {
     "packageManager": {
       "name": "pnpm",
       "version": "12.23.0",
       "onFail": "download"
     }
+  },
+  "engines": {
+    "node": ">=22.13.0"
   },
   "packageManager": "pnpm@12.23.0"
 }

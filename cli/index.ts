@@ -5,12 +5,12 @@ import { copyFile, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promi
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildProject } from "./build.js";
+import { readFeature } from "./features.js";
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const configPath = resolve("dictpen-lib.json");
 const nativeRoot = join(packageRoot, "dist", "native");
 const libraryName = (feature: string) => `libjsapi_dictpenlib_${feature}.so`;
-const jsOnlyFeatures = new Set(["core", "storage", "http", "camera", "media", "power", "benchmark", "pm"]);
 
 async function directories(path: string): Promise<string[]> {
   try {
@@ -71,9 +71,11 @@ program
   .action(async (options: { features?: string }) => {
     const available = await directories(join(packageRoot, "dist", "features"));
     let existing: { features: string[]; [key: string]: unknown } = { features: [] };
-    try { existing = await readConfig(); }
-    catch (error) {
-      if (!(error instanceof Error) || !error.message.startsWith("Configuration not found;")) throw error;
+    try {
+      existing = await readConfig();
+    } catch (error) {
+      if (!(error instanceof Error) || !error.message.startsWith("Configuration not found;"))
+        throw error;
     }
     let features;
     if (options.features !== undefined) {
@@ -89,6 +91,7 @@ program
     const invalid = features.find((name) => !available.includes(name));
     if (invalid !== undefined) throw new Error(`Unavailable feature: ${invalid}`);
     if (new Set(features).size !== features.length) throw new Error("Duplicate feature selection.");
+    for (const feature of features) await readFeature(packageRoot, feature);
     await writeFile(configPath, `${JSON.stringify({ ...existing, features }, null, 2)}\n`);
     console.log("Configuration saved to dictpen-lib.json.");
   });
@@ -102,18 +105,26 @@ program
     const available = await directories(join(packageRoot, "dist", "features"));
     const invalid = features.find((name) => !available.includes(name));
     if (invalid !== undefined) throw new Error(`Unavailable feature: ${invalid}`);
-    const nativeFeatures = features.filter(feature => !jsOnlyFeatures.has(feature));
+    const nativeFeatures: string[] = [];
+    for (const feature of features)
+      if ((await readFeature(packageRoot, feature)).native) nativeFeatures.push(feature);
     const targets = nativeFeatures.length ? await directories(nativeRoot) : [];
     if (nativeFeatures.length && !targets.length)
       throw new Error("No native targets found; build the native libraries first.");
-    const target = options.target ?? (nativeFeatures.length
-      ? await select({ message: "Select target platform", choices: targets.map(name => ({ name, value: name })) })
-      : "JavaScript-only");
-    if (nativeFeatures.length && !targets.includes(target)) throw new Error(`Unavailable target: ${target}`);
+    const target =
+      options.target ??
+      (nativeFeatures.length
+        ? await select({
+            message: "Select target platform",
+            choices: targets.map((name) => ({ name, value: name })),
+          })
+        : "JavaScript-only");
+    if (nativeFeatures.length && !targets.includes(target))
+      throw new Error(`Unavailable target: ${target}`);
     const source = join(nativeRoot, target);
     const entries = nativeFeatures.length ? await readdir(source, { withFileTypes: true }) : [];
     for (const feature of features) {
-      if (jsOnlyFeatures.has(feature)) continue;
+      if (!nativeFeatures.includes(feature)) continue;
       if (!entries.some((entry) => entry.name === libraryName(feature) && entry.isFile())) {
         throw new Error(`Missing native library for feature ${feature} on target ${target}.`);
       }
@@ -130,7 +141,7 @@ program
     }
     let copied = 0;
     for (const feature of features) {
-      if (jsOnlyFeatures.has(feature)) continue;
+      if (!nativeFeatures.includes(feature)) continue;
       await copyFile(join(source, libraryName(feature)), join(destination, libraryName(feature)));
       copied++;
     }
@@ -145,9 +156,20 @@ program
   .option("--appid <appid>", "override only the staged application identity")
   .option("--node <path>", "local Node 18 executable for Falcon (PENSDK_NODE18)")
   .option("--falcon-cli <path>", "local aiot-vue-cli entry (PENSDK_AIOT_CLI)")
-  .action(async (project: string = ".", options: { target?: string; all?: boolean; node?: string; falconCli?: string; appid?: string }) => {
-    await buildProject(project, options);
-  });
+  .action(
+    async (
+      project: string = ".",
+      options: {
+        target?: string;
+        all?: boolean;
+        node?: string;
+        falconCli?: string;
+        appid?: string;
+      },
+    ) => {
+      await buildProject(project, options);
+    },
+  );
 
 try {
   await program.parseAsync();

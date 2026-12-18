@@ -1,2 +1,2 @@
 // @ts-nocheck
-export { createPermissions } from './permissions.js'
+export { createPermissions } from "./permissions.js";

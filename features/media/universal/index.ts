@@ -1,2 +1,2 @@
 // @ts-nocheck
-export { createMedia } from './media.js'
+export { createMedia } from "./media.js";

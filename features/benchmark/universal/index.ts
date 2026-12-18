@@ -1,2 +1,2 @@
 // @ts-nocheck
-export { createBenchmark } from './benchmark.js'
+export { createBenchmark } from "./benchmark.js";
