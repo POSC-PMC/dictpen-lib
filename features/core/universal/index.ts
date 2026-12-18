@@ -30,3 +30,4 @@ export function createPenSDK(options = {}) {
 }
 
 export { createFalconSDK } from "./falcon.js";
+export { createFalconApp } from "./falcon-app.js";

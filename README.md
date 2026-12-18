@@ -33,20 +33,24 @@ import helloWorld from "dictpen-lib/helloworld";
 
 现有功能目录：
 
-| 目录                  | 入口                                                                                     | 内容                                                   |
-| --------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| `features/core`       | `createPenSDK` / `createCore` / `createViewport` / `createPageScope` / `createFalconSDK` | 设备信息、布局、页面生命周期、内存 KV、诊断、时间      |
-| `features/storage`    | `createData` / `hashBytes`                                                               | 应用私有逻辑卷、文件 CRUD、容量、临时文件、受限 SQLite |
-| `features/http`       | `createNetwork` / `createFalconTransport` / `createDataDownloadStore`                    | 精确来源请求、下载/上传、WebSocket、资源更新           |
-| `features/camera`     | `createCamera`                                                                           | 相机端口的授权、取消和销毁外观                         |
-| `features/media`      | `createMedia`                                                                            | 键盘、扫描、音视频、录音、剪贴板、提示音、事件         |
-| `features/power`      | `createPower`                                                                            | 0–100 的显式电量读取                                   |
-| `features/benchmark`  | `createBenchmark`                                                                        | 空白、内存、显式提交的回调间隔采样                     |
-| `features/helloworld` | `helloWorld`                                                                             | 原生模块最小示例                                       |
-| `features/querystring` | `parse` / `stringify` / `decode` / `encode`                                           | 查询字符串解析和序列化                                 |
-| `features/buffer`     | `Buffer`                                                                                | Node.js Buffer                               |
+| 目录                   | 入口                                                                                     | 内容                                                   |
+| ---------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `features/core`        | `createPenSDK` / `createCore` / `createViewport` / `createPageScope` / `createFalconSDK` | 设备信息、布局、页面生命周期、内存 KV、诊断、时间      |
+| `features/storage`     | `createData` / `hashBytes`                                                               | 应用私有逻辑卷、文件 CRUD、容量、临时文件、受限 SQLite |
+| `features/http`        | `createNetwork` / `createFalconTransport` / `createDataDownloadStore`                    | 精确来源请求、下载/上传、WebSocket、资源更新           |
+| `features/camera`      | `createCamera`                                                                           | 相机端口的授权、取消和销毁外观                         |
+| `features/media`       | `createMedia`                                                                            | 键盘、扫描、音视频、录音、剪贴板、提示音、事件         |
+| `features/power`       | `createPower`                                                                            | 0–100 的显式电量读取                                   |
+| `features/benchmark`   | `createBenchmark`                                                                        | 空白、内存、显式提交的回调间隔采样                     |
+| `features/helloworld`  | `helloWorld`                                                                             | 原生模块最小示例                                       |
+| `features/querystring` | `parse` / `stringify` / `decode` / `encode`                                              | 查询字符串解析和序列化                                 |
+| `features/buffer`      | `Buffer`                                                                                 | Node.js Buffer                                         |
 
 纯 JS 功能不附带 `.so`；`configure` 选中它们时只生成配置，`generate` 只复制有原生实现的 feature。`features/<feature>/native/` 下的 C++ 模块按上文 Makefile 规则构建。公共 TypeScript 声明随 `tsc` 输出；`pnpm typecheck` 做严格检查。
+
+CLI 通过 `features/<feature>/feature.json` 中的 `{"native":false}` 或 `{"native":true}` 确定功能的发布依赖；缺少或格式错误的声明会拒绝 configure/generate/build。新增纯 JS 模块登记 `native:false`，不要复制维护 CLI 内的平行白名单。发布包把这些声明与 `dist` 一并分发。`dictpen-lib build` 遇到 native feature 时，先使用已生成的 `dist/native/<target>/` 模块；源代码检出中若 feature 有 native 源码且尚无该目标产物，可按选定 feature 构建。此路径不会为纯 JS 功能触碰 make，也不会在已发布包中臆造本地源码。
+
+权限功能通过 `import { createPermissions } from "dictpen-lib/pm"` 单独组合；它不加入 `createPenSDK` 的通用领域白名单，也没有 native `.so`。访问状态/策略会返回 host 或服务实际报告值；普通 app 身份不受服务端信任时，申请接口按 EACCES 拒绝，不把查询通道可达当作授权。
 
 ```ts
 import { createCamera } from "dictpen-lib/camera";
@@ -55,7 +59,18 @@ import { createPenSDK } from "dictpen-lib/core";
 
 ## 开发构建
 
-运行 `pnpm build` 构建 TypeScript（包括 CLI），运行 `pnpm typecheck` 检查类型。CLI 测试使用编译产物，构建后运行 `node --test`。
+运行 `pnpm build` 构建 TypeScript（包括 CLI）与注册原生模块，运行 `pnpm typecheck` 检查类型。`pnpm test` 编译并执行根 test 目录回归，不递归执行 build 中的外部项目；Falcon 构建 fixture 需设置 `PENSDK_NODE18` 指向本地 Node 18。
+
+### 统一 Falcon 应用构建
+
+SDK 主进程需要 Node >=22.13，aiot-vue-cli 1.0.32 的编译子进程使用显式本地 Node 18。消费项目的 `dictpen-lib.json` 保留已选 features，并显式配置 build 目标，例如 `build.targets.x7p = {"arch":"aarch64","quickjs":"20200705","bigNum":false}`、`build.inputs = ["src","tsconfig.json"]`。原生 feature 还需 profile.nativeTarget 对应已构建目标；不要由型号名猜 ABI。
+
+```sh
+pnpm exec dictpen-lib build . --target x7p --node /path/to/node18 --falcon-cli /path/to/aiot-vue-cli/src/cli.js
+pnpm exec dictpen-lib build . --all --node /path/to/node18
+```
+
+应用需忽略 `build/` 和 `dist/device/`。每目标独立 staging，只复制 build.inputs；校验 manifest cert、native 字节一致性和 ELF ABI 后原子发布 AMR 与哈希报告。失败保留此前成功包。命令不下载编译器、不安装设备、不调用编译器遥测入口。`--appid` 仅覆盖 staging 测试身份。应用专用 native 可配置本地 build.adapter 导出 prepare(context)/validate(context)，不耦合进入通用 feature。
 
 ### 真机测试
 
@@ -133,5 +148,6 @@ git clone https://github.com/rockchip-toybrick/gcc-linaro-6.3.1-2017.05-x86_64_a
 项目按照 LGPL v3 许可协议开源，详见 LICENSE 文件。
 
 简要说明：
+
 - 你可以在闭源项目中使用该库，但是不能做任何修改
 - 如果你修改了该库的源代码并发布，你必须开源你的修改

@@ -203,7 +203,10 @@ function algorithm(a) {
   if (a !== "md5" && a !== "sha256") invalid();
   return a;
 }
-export function hashBytes(bytes, algorithmName = "sha256") {
+export function hashBytes(
+  bytes: Uint8Array | ArrayBuffer,
+  algorithmName: "sha256" | "md5" = "sha256",
+): string {
   const little = algorithm(algorithmName) === "md5";
   if (bytes instanceof ArrayBuffer) bytes = new Uint8Array(bytes);
   if (!(bytes instanceof Uint8Array)) invalid();
@@ -453,7 +456,10 @@ export function createData(config = {}) {
   }
   const api = {
     supports,
-    async readFile(p, encoding) {
+    async readFile<Encoding extends "utf8" | undefined = undefined>(
+      p: string,
+      encoding?: Encoding,
+    ): Promise<Encoding extends "utf8" ? string : Uint8Array> {
       path(p);
       if (encoding !== undefined && encoding !== "utf8") invalid();
       return access(false, (v) => {

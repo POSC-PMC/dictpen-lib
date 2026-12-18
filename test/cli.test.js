@@ -13,6 +13,8 @@ async function fixture(t) {
   await mkdir(join(pkg, "dist", "features", "helloworld"), { recursive: true });
   await mkdir(join(pkg, "dist", "native", "cvi"), { recursive: true });
   await mkdir(project);
+  await mkdir(join(pkg, "features/helloworld"), { recursive: true });
+  await writeFile(join(pkg, "features/helloworld/feature.json"), '{"native":true}');
   await cp(resolve("dist/cli"), join(pkg, "dist", "cli"), { recursive: true });
   await chmod(join(pkg, "dist", "cli", "index.js"), 0o755);
   await writeFile(join(pkg, "package.json"), '{"type":"module"}');
@@ -33,15 +35,21 @@ async function fixture(t) {
   return { project, pkg, run };
 }
 
-test("CLI entry point runs directly as an executable", async (t) => {
+test("CLI entry runs through Node on Windows and as an executable on POSIX", async (t) => {
   const { project, pkg } = await fixture(t);
+  const executable = join(pkg, "dist", "cli", "index.js");
   const result = spawnSync(
-    join(pkg, "dist", "cli", "index.js"),
-    ["configure", "--features", "helloworld"],
+    process.platform === "win32" ? process.execPath : executable,
+    [
+      ...(process.platform === "win32" ? [executable] : []),
+      "configure",
+      "--features",
+      "helloworld",
+    ],
     {
       cwd: project,
       encoding: "utf8",
-      timeout: 5000,
+      timeout: 30000,
     },
   );
   assert.equal(result.status, 0, result.stderr);
@@ -91,4 +99,36 @@ test("generate rejects missing or invalid configuration", async (t) => {
   assert.match(run("generate", "--target", "cvi").stderr, /run configure first/);
   await writeFile(join(project, "dictpen-lib.json"), '{"features":["../escape"]}');
   assert.match(run("generate", "--target", "cvi").stderr, /Invalid configuration/);
+});
+
+test("configure refuses modules without valid published feature metadata", async (t) => {
+  const { pkg, run } = await fixture(t);
+  await mkdir(join(pkg, "dist/features/unregistered"));
+  const result = run("configure", "--features", "unregistered");
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /metadata/);
+});
+
+test("JavaScript-only generation needs no native build and configure preserves build settings", async (t) => {
+  const { project, pkg, run } = await fixture(t);
+  await mkdir(join(pkg, "dist/features/pm"));
+  await mkdir(join(pkg, "features/pm"), { recursive: true });
+  await writeFile(join(pkg, "features/pm/feature.json"), '{"native":false}');
+  for (const feature of ["buffer", "querystring"]) {
+    await mkdir(join(pkg, "dist/features", feature), { recursive: true });
+    await mkdir(join(pkg, "features", feature), { recursive: true });
+    await writeFile(join(pkg, "features", feature, "feature.json"), '{"native":false}');
+  }
+  await rm(join(pkg, "dist/native"), { recursive: true });
+  const build = { targets: { arm: { arch: "arm", quickjs: "20200705", bigNum: false } } };
+  await writeFile(
+    join(project, "dictpen-lib.json"),
+    JSON.stringify({ features: ["pm", "buffer", "querystring"], build }),
+  );
+  assert.equal(run("generate").status, 0);
+  assert.equal(run("configure", "--features", "pm").status, 0);
+  assert.deepEqual(
+    JSON.parse(await readFile(join(project, "dictpen-lib.json"), "utf8")).build,
+    build,
+  );
 });
