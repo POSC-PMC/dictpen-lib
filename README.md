@@ -52,7 +52,9 @@ CLI 通过 `features/<feature>/feature.json` 中的 `{"native":false}` 或 `{"na
 
 权限功能通过 `import { createPermissions } from "dictpen-lib/pm"` 单独组合；它不加入 `createPenSDK` 的通用领域白名单，也没有 native `.so`。访问状态/策略会返回 host 或服务实际报告值；普通 app 身份不受服务端信任时，申请接口按 EACCES 拒绝，不把查询通道可达当作授权。
 
-融合增量提供 `dictpen-lib/openfalcon` 的显式运行时/KV 适配、benchmark 的 `summarizeFrameSamples` 和 media 的 `sniffAudioHeader`。OpenFalcon 自带纯 JS 功能清单，无需修改 CLI 名单。来源与使用见 [融合说明](docs/posc-integration.md)、[PenScheduler](docs/penscheduler-integration.md)、[1232RvE](docs/1232rve-integration.md) 和 [Stars 筛查](docs/starred-sources.md)；[X7p 实测](docs/x7p-posc-validation.md) 单独记录验证修订和未验范围。
+融合增量提供 `dictpen-lib/openfalcon` 的 `createOpenFalconSDK({runtime, storage})`：显式注入 OpenFalcon 的 getRuntimeInfo/getCapabilities 和同步 getItem/setItem/keysSync，缺失字段保留 null，KV 写后读回不保证磁盘持久化；不自动绑定 HTTP/native。benchmark 的 `summarizeFrameSamples({source, intervalsMs, targetFps?, readbackFps?})` 区分 timer/animation-callback/presentation，回调频率不代表上屏 FPS。media 的 `sniffAudioHeader(bytes)` 保留 TypedArray/DataView 字节窗口，仅识别标签/容器前缀，不代表完整解码或播放支持。OpenFalcon 自带纯 JS 清单，无需修改 CLI 名单。设备探针源码见 [独立示例](examples/openfalcon-device-test/README.md)。
+
+接口核对来源：[OpenFalcon](https://github.com/POSC-PMC/OpenFalcon/tree/193670e4aafccf87b07d1e92cf40ecf1595a3f84)、[OpenFalcon-SDK](https://github.com/POSC-PMC/OpenFalcon-SDK/tree/b6b0ad5685118c0dea333ae84838b1dfd78d01ea)、[PenScheduler](https://github.com/VFearIE/PenScheduler/tree/38a055dc230a7cdc6cc5a5c7f70054f2d0cf65fc)。音频签名参考 [1232RvE 的 MIT 源码](https://github.com/1232RvE/kugou-netease-qq-music-decode/tree/548776cade8d8ace84192c944b926407fc21fdc7)，完整声明随实现保留。研究、截图、设备日志与构建结果保留在本地或 PR 正文，不作为 SDK 源码提交。
 
 ```ts
 import { createCamera } from "dictpen-lib/camera";

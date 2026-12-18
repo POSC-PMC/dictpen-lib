@@ -1,6 +1,6 @@
 # 功能目录
 
-融合新增：`features/openfalcon/` 导出 `createOpenFalconSDK/createOpenFalconStorage` 并以自身清单声明纯 JS；benchmark 增加 `summarizeFrameSamples`，media 增加 `sniffAudioHeader`。契约与来源见 [融合说明](posc-integration.md)。
+融合新增：`features/openfalcon/` 导出 `createOpenFalconSDK/createOpenFalconStorage` 并以自身清单声明纯 JS；benchmark 增加 `summarizeFrameSamples`，media 增加 `sniffAudioHeader`。使用约束与来源见根 README。
 
 | 目录                  | 通用入口                                                                                         | 现有内容                                                                                                           |
 | --------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
