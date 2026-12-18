@@ -1,2 +1,2 @@
 // @ts-nocheck
-export { createData, hashBytes } from './data.js'
+export { createData, hashBytes } from "./data.js";

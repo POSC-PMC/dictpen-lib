@@ -28,33 +28,56 @@ export async function validatePackage(root: string, arch: string): Promise<void>
   if (!files["app.js.bin"]) throw new Error("Missing app.js.bin.");
   if (!manifest.cert || typeof manifest.cert !== "object" || Array.isArray(manifest.cert))
     throw new Error("Missing manifest.cert.");
-  for (const [name, cert] of Object.entries(manifest.cert) as [string, { size: number; md5: string }][]) {
+  for (const [name, cert] of Object.entries(manifest.cert) as [
+    string,
+    { size: number; md5: string },
+  ][]) {
     if (name === "manifest.json" || !files[name]) throw new Error(`Invalid cert entry: ${name}`);
     const data = await readFile(files[name]);
-    if (!cert || cert.size !== data.length || cert.md5 !== createHash("md5").update(data).digest("hex"))
+    if (
+      !cert ||
+      cert.size !== data.length ||
+      cert.md5 !== createHash("md5").update(data).digest("hex")
+    )
       throw new Error(`Manifest cert mismatch: ${name}`);
   }
   for (const name of Object.keys(files)) {
-    if (name === "manifest.json" || (name === manifest.icon && name === basename(pkg.icon || ""))) continue;
+    if (name === "manifest.json" || (name === manifest.icon && name === basename(pkg.icon || "")))
+      continue;
     if (!Object.hasOwn(manifest.cert, name)) throw new Error(`File missing from cert: ${name}`);
   }
   let libraries: Record<string, string> = {};
-  try { libraries = await filesIn(join(root, "libs")); }
-  catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
-  const builtNames = Object.keys(files).filter(name => name.startsWith("libs/")).map(name => name.slice(5)).sort();
+  try {
+    libraries = await filesIn(join(root, "libs"));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  const builtNames = Object.keys(files)
+    .filter((name) => name.startsWith("libs/"))
+    .map((name) => name.slice(5))
+    .sort();
   if (JSON.stringify(Object.keys(libraries).sort()) !== JSON.stringify(builtNames))
     throw new Error("Source and compiled library lists differ.");
   for (const [name, file] of Object.entries(libraries)) {
     const data = await readFile(file);
-    if (!data.equals(await readFile(files["libs/" + name]!))) throw new Error(`Library changed: ${name}`);
+    if (!data.equals(await readFile(files["libs/" + name]!)))
+      throw new Error(`Library changed: ${name}`);
     const isElf = data.length >= 4 && data.readUInt32LE(0) === 0x464c457f;
-    if ((isElf || /\.so(?:\.|$)/.test(basename(name))) &&
-        (data.length < 20 || !isElf || data[5] !== 1 || data[4] !== (arch === "arm" ? 1 : 2) ||
-        data.readUInt16LE(18) !== (arch === "arm" ? 40 : 183)))
+    if (
+      (isElf || /\.so(?:\.|$)/.test(basename(name))) &&
+      (data.length < 20 ||
+        !isElf ||
+        data[5] !== 1 ||
+        data[4] !== (arch === "arm" ? 1 : 2) ||
+        data.readUInt16LE(18) !== (arch === "arm" ? 40 : 183))
+    )
       throw new Error(`Wrong ELF architecture for ${arch}: ${name}`);
     // Registered ARM targets require EABI5 hard-float, without the soft-float flag.
-    if (isElf && arch === "arm" &&
-        (data.length < 40 || (data.readUInt32LE(36) & 0xff000600) !== 0x05000400))
+    if (
+      isElf &&
+      arch === "arm" &&
+      (data.length < 40 || (data.readUInt32LE(36) & 0xff000600) !== 0x05000400)
+    )
       throw new Error(`Wrong ELF ABI for arm (expected EABI5 hard-float): ${name}`);
   }
 }
