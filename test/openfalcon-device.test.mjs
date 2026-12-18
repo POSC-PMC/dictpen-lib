@@ -4,9 +4,10 @@ import * as core from '../dist/features/core/index.js'
 import * as openfalcon from '../dist/features/openfalcon/index.js'
 import {createData} from '../dist/features/storage/index.js'
 import {createBenchmark, summarizeFrameSamples} from '../dist/features/benchmark/index.js'
+import {sniffAudioHeader} from '../dist/features/media/index.js'
 
 const {runProbe} = await import('../examples/openfalcon-device-test/src/probe.js').catch(() => ({}))
-const api = {...core, ...openfalcon, createData, createBenchmark, summarizeFrameSamples}
+const api = {...core, ...openfalcon, createData, createBenchmark, summarizeFrameSamples, sniffAudioHeader}
 const {requestExit} = await import('../examples/openfalcon-device-test/src/exit.js').catch(() => ({}))
 
 test('test exit uses the current context identity and refuses a missing identity', () => {
@@ -37,6 +38,7 @@ test('device probe separates JS contracts from stock storage and verifies next-e
   assert.equal(second.timing.presentationHz, null)
   assert.equal(second.timing.readbackFps, null)
   assert.ok(second.timing.callbackHz > 0)
+  assert.deepEqual(second.audioHeaders, {offsetView: 'flac', truncated: 'unknown', aac: 'unknown', encrypted: 'ncm'})
   assert.ok(second.checks.some(check => check.kind === 'js-contract'))
   assert.ok(second.checks.some(check => check.kind === 'stock-storage'))
   assert.equal(host.storage.values.get('posc_x7p_runs'), '2')

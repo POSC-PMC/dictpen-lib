@@ -6,7 +6,7 @@
 | `features/storage/` | `createData`、`hashBytes` | 应用私有逻辑卷、文件 CRUD、容量、临时文件、受限 SQLite；A6P 有对象参数 KV 覆盖 |
 | `features/http/` | `createNetwork`、`createFalconTransport`、`createDataDownloadStore` | 精确来源请求、下载/上传、WebSocket、资源更新 |
 | `features/camera/` | `createCamera` | 相机端口的权限/取消/销毁外观；没有端口时报 `ENOTSUP` |
-| `features/media/` | `createMedia` | 键盘、扫描、音视频、录音、剪贴板、提示音、电量/网络事件 |
+| `features/media/` | `createMedia`、`sniffAudioHeader` | 键盘、扫描、音视频、录音、剪贴板、提示音、电量/网络事件，以及精确字节窗口的音频头识别 |
 | `features/power/` | `createPower` | 只返回 0–100 的显式电量读取 |
 | `features/benchmark/` | `createBenchmark`、`summarizeFrameSamples` | 三种回调间隔采样；目标/读回与回调/呈现统计分开保留 |
 | `features/pm/` | `createPermissions` | 权限状态查询、申请、审计事件；纯 JS，走本机回环 HTTP |

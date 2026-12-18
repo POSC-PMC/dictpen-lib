@@ -22,6 +22,7 @@ import * as core from 'dictpen-lib/core'
 import * as openfalcon from 'dictpen-lib/openfalcon'
 import { createData } from 'dictpen-lib/storage'
 import { createBenchmark, summarizeFrameSamples } from 'dictpen-lib/benchmark'
+import { sniffAudioHeader } from 'dictpen-lib/media'
 
 export default {
   data() { return {status: 'RUNNING', details: 'Isolated test data only', closed: false} },
@@ -29,7 +30,7 @@ export default {
     try {
       await storage.setStorage('posc_x7p_context', JSON.stringify({identityType: typeof miniapp.appid,
         identityText: String(miniapp.appid), bundleVersion: identity.version, bundleAppId: identity.appid}))
-      const report = await runProbe({falcon: $falcon, storage}, Object.assign({}, core, openfalcon, {createData, createBenchmark, summarizeFrameSamples}))
+      const report = await runProbe({falcon: $falcon, storage}, Object.assign({}, core, openfalcon, {createData, createBenchmark, summarizeFrameSamples, sniffAudioHeader}))
       if (this.closed) return
       this.status = report.ok ? 'PASS ' + report.checks.length + '/' + report.checks.length : 'FAIL'
       this.details = 'Entry ' + report.run + ' | ' + report.device.width + ' x ' + report.device.height

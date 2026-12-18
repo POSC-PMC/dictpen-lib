@@ -4,6 +4,8 @@
 
 用户追加的第七个融合来源为 [VFearIE/PenScheduler](penscheduler-integration.md)，其性能证据区分方法落实为 benchmark 的 `summarizeFrameSamples`。它属于组织六仓库之外的补充来源，固定到 `38a055dc230a7cdc6cc5a5c7f70054f2d0cf65fc`，许可和具体处理见专项说明。
 
+后续补充的 [1232RvE 公开来源](1232rve-integration.md) 与 [15 项 Stars 筛查](starred-sources.md) 采用同样的逐项审查方式。音频签名前缀适配落实到 media 的 `sniffAudioHeader`；平台业务代码、资源和未经明确授权的依赖分别登记边界，没有把仓库列表直接变成 SDK 依赖。
+
 ## 六仓库范围与来源
 
 2026-12-18 通过 GitHub 组织公开仓库列表枚举到以下 6 个仓库，包含 fork；不代表有权限读取私有仓库。研究均固定到以下修订，后续更新应重新核对实现。

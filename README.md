@@ -68,7 +68,7 @@ import helloWorld from "dictpen-lib/helloworld";
 | `features/storage` | `createData` / `hashBytes` | 应用私有逻辑卷、文件 CRUD、容量、临时文件、受限 SQLite |
 | `features/http` | `createNetwork` / `createFalconTransport` / `createDataDownloadStore` | 精确来源请求、下载/上传、WebSocket、资源更新 |
 | `features/camera` | `createCamera` | 相机端口的授权、取消和销毁外观 |
-| `features/media` | `createMedia` | 键盘、扫描、音视频、录音、剪贴板、提示音、事件 |
+| `features/media` | `createMedia` / `sniffAudioHeader` | 键盘、扫描、音视频、录音、剪贴板、提示音、事件和保守音频头识别 |
 | `features/power` | `createPower` | 0–100 的显式电量读取 |
 | `features/benchmark` | `createBenchmark` / `summarizeFrameSamples` | 回调间隔采样；区分目标预算、引擎读回和呈现证据的统计 |
 | `features/pm` | `createPermissions` | 服务状态、权限策略查询和审计；HTTP 申请的拒绝会准确报错，授权由认证管理端处理 |
@@ -87,6 +87,8 @@ import {createPenSDK} from "dictpen-lib/core";
 OpenFalcon 应用可以使用 `import { createOpenFalconSDK } from "dictpen-lib/openfalcon"`，由应用注入实际 `openfalcon` 和 `storage` 模块。入口不自动绑定 HTTP，也不猜测机型或 ABI；六个 POSC-PMC 仓库的整合范围、许可来源、接口差异与示例见 [POSC-PMC 融合说明](docs/posc-integration.md)。[独立设备测试](examples/openfalcon-device-test/README.md) 可在已核对的原厂 Falcon 上验证 JS 契约和真实存储，不能替代 OpenFalcon native 验收。
 
 补充融合来源 [PenScheduler](docs/penscheduler-integration.md) 的性能证据经验已落实到 `summarizeFrameSamples`；该纯计算入口不会修改系统帧率。
+
+[1232RvE 公开仓库](docs/1232rve-integration.md) 的音频前缀经验已落实到 `sniffAudioHeader`，并记录应用私有状态和布局接入方法；[Stars 筛查](docs/starred-sources.md) 另列相关平台与许可边界。
 
 ## 开发构建
 

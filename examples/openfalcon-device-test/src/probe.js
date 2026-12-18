@@ -1,7 +1,7 @@
 // Runs unchanged in a Falcon page or a Node fixture. SDK factories are injected
 // so the Node tests do not depend on installing this example's native imports.
 export async function runProbe({falcon, storage}, api) {
-  const {createPenSDK, createPageScope, createOpenFalconSDK, createOpenFalconStorage, createData, createBenchmark, summarizeFrameSamples, SDKError} = api
+  const {createPenSDK, createPageScope, createOpenFalconSDK, createOpenFalconStorage, createData, createBenchmark, summarizeFrameSamples, sniffAudioHeader, SDKError} = api
   const ensure = value => { if (!value) throw new SDKError('EINTEGRITY', 'Probe assertion failed') }
   async function rejects(fn, code) {
     try { await fn() } catch (error) { ensure(error && error.code === code); return }
@@ -82,6 +82,17 @@ export async function runProbe({falcon, storage}, api) {
     scope.after(0, () => calls++); scope.dispose(); scope.dispose(); late()
     await new Promise(resolve => setTimeout(resolve, 20))
     ensure(calls === 0 && scope.closed)
+  })
+  await check('audio signature checks preserve byte windows and reject guesses', 'js-contract', () => {
+    const bytes = new Uint8Array([0, 102, 76, 97, 67, 0])
+    report.audioHeaders = {
+      offsetView: sniffAudioHeader(new DataView(bytes.buffer, 1, 4)),
+      truncated: sniffAudioHeader(new DataView(bytes.buffer, 1, 3)),
+      aac: sniffAudioHeader(new Uint8Array([0xff, 0xf1, 0x50, 0x80])),
+      encrypted: sniffAudioHeader(new Uint8Array([67, 84, 69, 78, 70, 68, 65, 77]))
+    }
+    ensure(report.audioHeaders.offsetView === 'flac' && report.audioHeaders.truncated === 'unknown' &&
+      report.audioHeaders.aac === 'unknown' && report.audioHeaders.encrypted === 'ncm')
   })
   await check('stock logical viewport is observed', 'stock-runtime', () => {
     ensure(report.device.width > 0 && report.device.height > 0)

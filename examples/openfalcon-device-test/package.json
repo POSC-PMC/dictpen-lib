@@ -1,6 +1,6 @@
 {
   "name": "dictpen-openfalcon-device-test",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Isolated on-device SDK contract checks; memory adapters are not native OpenFalcon evidence",
   "private": true,
   "type": "module",

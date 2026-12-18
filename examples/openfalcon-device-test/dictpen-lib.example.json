@@ -1,5 +1,5 @@
 {
-  "features": ["core", "storage", "openfalcon", "benchmark"],
+  "features": ["core", "storage", "openfalcon", "benchmark", "media"],
   "build": {
     "targets": {
       "x7p": { "arch": "aarch64", "quickjs": "20200705", "bigNum": false }
