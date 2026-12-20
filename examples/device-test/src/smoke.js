@@ -1,9 +1,3 @@
-export function configureViewport(app, core) {
-  const device = core.device.info();
-  if (device.width !== null) app.setViewPort(device.width);
-  return device;
-}
-
 export function runDeviceTest(core, helloWorld) {
   const device = core.device.info();
   try {

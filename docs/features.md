@@ -2,6 +2,8 @@
 
 融合新增：`features/openfalcon/` 导出 `createOpenFalconSDK/createOpenFalconStorage` 并以自身清单声明纯 JS；benchmark 增加 `summarizeFrameSamples`，media 增加 `sniffAudioHeader`。使用约束与来源见根 README。
 
+开发套件补充入口：core 的 `measureViewport` 提供渲染布局测量与手动坐标映射，`createFalconApp` 通过显式应用级 display 端口应用测量；storage 的 `createFalconStorage` 适配原厂回调/Promise JSAPI，不要求附带 native。普通构建仅 JS，nativeMode 默认 off，具体约束见根 README。
+
 | 目录                  | 通用入口                                                                                         | 现有内容                                                                                                           |
 | --------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
 | `features/core/`      | `createPenSDK`、`createCore`、`createViewport`、`createPageScope`、`createFalconSDK`、`SDKError` | 设备信息、布局、页面生命周期、内存暂存、诊断、时间和 Falcon 组合入口                                               |

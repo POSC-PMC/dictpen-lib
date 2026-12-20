@@ -6,12 +6,15 @@ import { resolve, join, dirname, relative, isAbsolute } from "node:path";
 import { publishArtifact } from "./publish.js";
 import { fileURLToPath } from "node:url";
 import { readFeature } from "./features.js";
+import { checkNativePolicy, verifyNativeReceipt, bindFeatureEntries } from "./platform.js";
 
 export interface BuildProfile {
   arch: "arm" | "aarch64";
   quickjs: string;
   bigNum: boolean;
   nativeTarget?: string;
+  nativeAbi?: string;
+  jsTarget?: string;
   [key: string]: unknown;
 }
 export interface BuildContext {
@@ -141,6 +144,12 @@ export async function buildProject(
       (typeof profile.nativeTarget !== "string" || !namePattern.test(profile.nativeTarget))
     )
       throw new Error(`Invalid native target: ${id}`);
+    if (
+      profile.jsTarget !== undefined &&
+      (typeof profile.jsTarget !== "string" || !namePattern.test(profile.jsTarget))
+    )
+      throw new Error(`Invalid JS target: ${id}`);
+    checkNativePolicy(build, profile, native);
   }
   for (const source of sources) await lstat(source.path);
   await requireIgnored(project, join(project, "build/.dictpen-output-check"));
@@ -158,6 +167,10 @@ export async function buildProject(
     let root: string | undefined;
     try {
       const profile = build.targets[target] as unknown as BuildProfile;
+      const nativeRoot =
+        build.nativeRoot === undefined
+          ? join(sdkRoot, "dist/native")
+          : localPath(project, build.nativeRoot, "nativeRoot");
       root = await mkdtemp(join(project, "build", `dictpen-${target}-`));
       await requireIgnored(project, join(root, "package.json"));
       for (const source of sources)
@@ -182,6 +195,7 @@ export async function buildProject(
         ),
       );
       await writeFile(join(root, "dictpen-lib.json"), JSON.stringify(config, null, 2));
+      await bindFeatureEntries(sdkRoot, root, config.features, profile.jsTarget ?? target);
       // Source resolution can walk to project/node_modules even on filesystems without links.
       const theme = join(project, "node_modules/falcon-ui");
       try {
@@ -197,30 +211,12 @@ export async function buildProject(
         await mkdir(join(root, "libs"), { recursive: true });
         for (const feature of native) {
           const name = `libjsapi_dictpenlib_${feature}.so`;
-          const binary = join(sdkRoot, "dist/native", profile.nativeTarget, name);
-          // A published package ships dist binaries, not a private SDK source tree.
-          // Source checkout fallback builds only the selected native feature.
-          try {
-            if (!(await lstat(binary)).isFile()) throw new Error("not a file");
-          } catch {
-            let sourceAvailable = false;
-            try {
-              sourceAvailable = (
-                await lstat(join(sdkRoot, "features", feature, "native"))
-              ).isDirectory();
-            } catch {}
-            if (!sourceAvailable)
-              throw new Error(
-                `Missing native library for feature ${feature} on target ${profile.nativeTarget}.`,
-              );
-            const result = spawnSync("make", [`TARGET=${profile.nativeTarget}`, feature], {
-              cwd: sdkRoot,
-              stdio: "inherit",
-            });
-            if (result.error || result.status !== 0)
-              throw new Error(`SDK native build failed for ${target}: ${feature}.`);
-          }
-          await cp(binary, join(root, "libs", name));
+          const binary = join(nativeRoot, profile.nativeTarget, name);
+          // Native compilation is a separate explicit toolkit action, never an app-build side effect.
+          if (!(await lstat(binary)).isFile())
+            throw new Error(`Missing native library: ${feature}`);
+          const verifiedBytes = await verifyNativeReceipt(binary, profile);
+          await writeFile(join(root, "libs", name), verifiedBytes);
         }
       }
       const context = { project, root, target, profile, falcon, adapter };
@@ -245,6 +241,8 @@ export async function buildProject(
         arch: profile.arch,
         quickjs: profile.quickjs,
         bigNum: profile.bigNum,
+        jsTarget: profile.jsTarget ?? target,
+        nativeAbi: native.length ? profile.nativeAbi : null,
         appid: pkg.appid,
         version: pkg.version,
         sha256: createHash("sha256").update(data).digest("hex"),

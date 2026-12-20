@@ -1,9 +1,2 @@
-import { createPenSDK } from 'dictpen-lib/core'
-
-export default class App extends $falcon.App {
-  onLaunch(options) {
-    super.onLaunch(options)
-    const info = createPenSDK({falcon: $falcon}).device.info()
-    if (info.width !== null) this.setViewPort(info.width)
-  }
-}
+// Do not infer the rendered viewport from firmware-reported hardware dimensions.
+export default class App extends $falcon.App {}
