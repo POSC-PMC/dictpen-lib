@@ -2,6 +2,7 @@
 import { createPenSDK } from "./index.js";
 import { SDKError } from "./errors.js";
 import { createData } from "../../storage/universal/data.js";
+import { createFalconStorage } from "../../storage/universal/falcon-storage.js";
 import { createNetwork, createFalconTransport } from "../../http/universal/network.js";
 import { createMedia } from "../../media/universal/media.js";
 
@@ -48,9 +49,16 @@ export function createFalconSDK(options = {}) {
     network = {},
     media = {},
     redirectsDisabled = false,
+    storageBridge,
   } = options;
   const api = (falcon && falcon.jsapi) || {};
-  const dataHost = Object.assign({ storage: bindStorage(api.storage) }, data.host);
+  const legacy = storageBridge
+    ? createFalconStorage(storageBridge.api, {
+        callStyle: storageBridge.callStyle,
+        timeoutMs: storageBridge.timeoutMs,
+      })
+    : undefined;
+  const dataHost = Object.assign({ storage: legacy ?? bindStorage(api.storage) }, data.host);
   const netOptions = Object.assign({}, network);
   if (!netOptions.transport && redirectsDisabled && api.http)
     netOptions.transport = createFalconTransport(api.http, { redirectsDisabled: true });
@@ -60,6 +68,7 @@ export function createFalconSDK(options = {}) {
     network: createNetwork(netOptions),
   };
   const coreOptions = { falcon, native, modules };
+  if (legacy) coreOptions.storageModule = legacy;
   if (Object.prototype.hasOwnProperty.call(options, "storageModule"))
     coreOptions.storageModule = options.storageModule;
   return createPenSDK(coreOptions);

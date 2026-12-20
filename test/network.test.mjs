@@ -675,3 +675,64 @@ test("failed staged update never replaces active assets; whole package never fet
   assert.throws(() => n.activateUpdate("2"), err("EINVAL"));
   assert.deepEqual(n.readAsset("assets/a.txt"), bytes("ok"));
 });
+
+test("documented native Falcon status/body normalizes to UTF-8 without bridge response keys", async () => {
+  const sent = [];
+  const http = {
+    request(q) {
+      sent.push(q);
+      return { status: 200, headers: { "Content-Type": "text/plain" }, body: "原生 HTTP" };
+    },
+  };
+  const n = factory(createFalconTransport(http, { redirectsDisabled: true }));
+  const result = await n.request({ url: U, headers: { Accept: "text/plain" }, timeoutMs: 1001 });
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body, bytes("原生 HTTP"));
+  assert.equal(result.headers["content-type"], "text/plain");
+  assert.deepEqual(sent, [{ url: U, method: "GET", headers: { accept: "text/plain" } }]);
+});
+
+test("documented native Falcon 403 remains an HTTP response", async () => {
+  const n = factory(
+    createFalconTransport(
+      {
+        request() {
+          return {
+            status: 403,
+            headers: { "Content-Type": "application/json" },
+            body: '{\"err\":\"denied\"}',
+          };
+        },
+      },
+      { redirectsDisabled: true },
+    ),
+  );
+  const result = await n.request({ url: U });
+  assert.equal(result.status, 403);
+  assert.deepEqual(result.body, bytes('{\"err\":\"denied\"}'));
+});
+
+for (const [statusCode, status] of [
+  [200, 403],
+  [403, 200],
+]) {
+  test(`conflicting Falcon statusCode=${statusCode}/status=${status} fails integrity`, async () => {
+    const n = factory(
+      createFalconTransport(
+        {
+          request() {
+            return {
+              statusCode,
+              status,
+              headers: {},
+              data: "not authorized",
+              body: "not authorized",
+            };
+          },
+        },
+        { redirectsDisabled: true },
+      ),
+    );
+    await assert.rejects(n.request({ url: U }), err("EINTEGRITY"));
+  });
+}

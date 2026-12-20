@@ -178,15 +178,16 @@ export function createFalconTransport(http, options = {}) {
       if (body !== undefined)
         q.data = body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength);
       const r = await http.request(q);
-      if (
-        !record(r) ||
-        r.error ||
-        !Number.isInteger(r.statusCode) ||
-        r.statusCode < 100 ||
-        r.statusCode > 599
-      )
+      if (!record(r) || r.error) fail("EIO", "Falcon HTTP failed");
+      const { statusCode, status: nativeStatus } = r;
+      if (statusCode !== undefined && nativeStatus !== undefined && statusCode !== nativeStatus)
+        fail("EINTEGRITY", "Conflicting HTTP status");
+      const status = statusCode === undefined ? nativeStatus : statusCode;
+      if (!Number.isInteger(status) || status < 100 || status > 599)
         fail("EIO", "Falcon HTTP failed");
-      let data = r.data;
+      let data = statusCode === undefined ? r.body : r.data;
+      // Preserve the prior bridge body fallback when only data is absent.
+      if (statusCode !== undefined && data === undefined) data = r.body;
       if (typeof data === "string") {
         if (data.length > maxBytes) fail("ENOSPC", "Response exceeds byte limit");
         const s = encodeURIComponent(data),
@@ -201,7 +202,7 @@ export function createFalconTransport(http, options = {}) {
         data = new Uint8Array(out);
       } else if (!(data instanceof Uint8Array || data instanceof ArrayBuffer))
         fail("ENOTSUP", "Falcon response is not bytes or UTF-8 text");
-      return { status: r.statusCode, headers: r.headers, body: data };
+      return { status, headers: r.headers, body: data };
     },
   });
 }

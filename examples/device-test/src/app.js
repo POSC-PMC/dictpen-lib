@@ -1,8 +1,2 @@
-class App extends $falcon.App {
-  onLaunch(options) {
-    super.onLaunch(options);
-    this.setViewPort(640);
-  }
-}
-
-export default App;
+// Keep the host default until a platform supplies measured render layout.
+export default class App extends $falcon.App {}

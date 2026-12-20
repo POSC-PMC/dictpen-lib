@@ -150,71 +150,72 @@ export default {
 
 <style>
 .screen {
-  width: 640px;
-  height: 260px;
+  width: 100vw;
+  height: 100vh;
+  flex-direction: column;
   background-color: #202020;
 }
 .header {
-  height: 48px;
+  height: 14vh;
   flex-direction: row;
   justify-content: space-between;
   align-items: center;
-  padding-left: 16px;
-  padding-right: 16px;
+  padding-left: 3vw;
+  padding-right: 3vw;
 }
 .title {
   color: #ffffff;
-  font-size: 24px;
+  font-size: 8vh;
 }
 .button,
 .small-button {
   background-color: #356ca8;
-  padding: 6px;
+  padding: 1vh 1.5vw;
 }
 .button-text {
   color: #ffffff;
-  font-size: 18px;
+  font-size: 5vh;
 }
 .summary {
   color: #dddddd;
-  font-size: 18px;
-  margin-left: 16px;
+  font-size: 5vh;
+  margin-left: 3vw;
 }
 .list {
-  width: 640px;
-  height: 180px;
+  width: 100vw;
+  height: 65vh;
 }
 .card {
-  margin: 4px 12px;
+  margin: 1vh 2vw;
   background-color: #333333;
 }
 .row {
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  padding: 6px;
+  padding: 1vh 1.5vw;
 }
 .group {
   background-color: #414141;
 }
 .name {
   color: #ffffff;
-  font-size: 18px;
-  width: 280px;
+  font-size: 5vh;
+  width: 55vw;
 }
 .state {
   color: #dddddd;
-  font-size: 18px;
+  font-size: 5vh;
 }
 .details {
   padding: 8px;
 }
 .detail {
   color: #dddddd;
-  font-size: 16px;
+  font-size: 4.5vh;
 }
 .warning {
   color: #ffcc66;
-  font-size: 16px;
+  font-size: 4.5vh;
 }
 </style>
