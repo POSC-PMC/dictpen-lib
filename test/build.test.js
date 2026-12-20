@@ -201,3 +201,30 @@ test("build rejects invalid certs rather than blessing modified compiled code", 
     code: "ENOENT",
   });
 });
+
+test("native selection never invokes compilation or adds libraries by default", async (t) => {
+  const { project, run } = await fixture(t);
+  const config = JSON.parse(await readFile(join(project, "dictpen-lib.json"), "utf8"));
+  config.features = ["helloworld"];
+  await writeFile(join(project, "dictpen-lib.json"), JSON.stringify(config));
+  const result = run("--target", "arm");
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /nativeMode/);
+  await assert.rejects(readdir(join(project, "build")), { code: "ENOENT" });
+});
+
+test("configured JS target enters the compiler staging and never rewrites consumer aliases", async (t) => {
+  const { project, falcon, run } = await fixture(t);
+  const config = JSON.parse(await readFile(join(project, "dictpen-lib.json"), "utf8"));
+  config.build.targets.arm64.jsTarget = "x7p";
+  const original = JSON.stringify({ pages: { index: "app.js" } });
+  await writeFile(join(project, "src/app.json"), original);
+  await writeFile(join(project, "dictpen-lib.json"), JSON.stringify(config));
+  await writeFile(
+    join(falcon, "src/steps/build.js"),
+    `module.exports=async()=>{const f=require('fs'),p=require('path'),i=require('../libs/appinfo');const a=JSON.parse(f.readFileSync(p.join(process.cwd(),'src/app.json'))).options.alias;if(!a['dictpen-lib/core'].endsWith('/core/x7p/index.js'))throw Error('target override ignored');if(!a['dictpen-lib/pm'].endsWith('/pm/universal/index.js'))throw Error('universal fallback ignored');if(f.existsSync(p.join(process.cwd(),'libs')))throw Error('pure JS acquired native deps');f.writeFileSync(p.join(i.getFalconBuildDir(),'app.js'),'compiled')}`,
+  );
+  const result = run("--target", "arm64");
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(await readFile(join(project, "src/app.json"), "utf8"), original);
+});

@@ -1,5 +1,7 @@
 # 功能目录
 
+开发套件补充入口：core 的 `measureViewport` 提供渲染布局测量与手动坐标映射，`createFalconApp` 通过显式应用级 display 端口应用测量；storage 的 `createFalconStorage` 适配原厂回调/Promise JSAPI，不要求附带 native。普通构建仅 JS，nativeMode 默认 off，具体约束见根 README。
+
 | 目录                  | 通用入口                                                                                         | 现有内容                                                                                                           |
 | --------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
 | `features/core/`      | `createPenSDK`、`createCore`、`createViewport`、`createPageScope`、`createFalconSDK`、`SDKError` | 设备信息、布局、页面生命周期、内存暂存、诊断、时间和 Falcon 组合入口                                               |

@@ -1,13 +1,14 @@
 {
   "name": "dictpen-lib",
   "version": "0.0.0",
-  "description": "A universal library for dictpen applications.",
+  "description": "Modular development toolkit and firmware JSAPI adapters for dictionary pen applications.",
   "license": "ISC",
   "bin": {
     "dictpen-lib": "./dist/cli/index.js"
   },
   "files": [
-    "dist",
+    "dist/cli",
+    "dist/features",
     "features/*/feature.json"
   ],
   "type": "module",
@@ -19,7 +20,8 @@
     }
   },
   "scripts": {
-    "build": "tsc && make",
+    "build": "tsc",
+    "build:native": "make",
     "typecheck": "tsc --noEmit",
     "format": "pnpm format:oxfmt && pnpm format:clice",
     "format:oxfmt": "oxfmt . '!third_party/**'",

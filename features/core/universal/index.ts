@@ -3,6 +3,8 @@ import { createCore } from "./core.js";
 import { SDKError } from "./errors.js";
 export { SDKError, ERROR_CODES } from "./errors.js";
 export { createViewport, createPageScope } from "./core.js";
+export { measureViewport } from "./measured-viewport.js";
+export type { SurfaceLayout, MeasuredViewport } from "./measured-viewport.js";
 
 export function createPenSDK(options = {}) {
   const core = createCore(options);

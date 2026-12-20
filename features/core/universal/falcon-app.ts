@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { createPageScope } from "./core.js";
 import { SDKError } from "./errors.js";
+import { isMeasuredViewport } from "./measured-viewport.js";
 
 const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 function check(ok, message) {
@@ -44,7 +45,16 @@ function prepareRuntime(runtime) {
 /** Return a Falcon App class; launch installs a page base bound to these explicit hosts. */
 export function createFalconApp(options) {
   check(isRecord(options), "Expected Falcon app options");
-  const { falcon, Vue, runtime, setViewPort } = options;
+  const { falcon, Vue, runtime, setViewPort, display } = options;
+  check(
+    display === undefined ||
+      (isRecord(display) && typeof display.applyUnscaledViewport === "function"),
+    "Expected explicit per-app display port",
+  );
+  check(
+    display === undefined || setViewPort === undefined,
+    "Do not combine manual and built-in viewport scaling",
+  );
   check(
     isRecord(falcon) &&
       typeof falcon.App === "function" &&
@@ -205,7 +215,32 @@ export function createFalconApp(options) {
       if (stop) stop();
     }
     sleep(ms) {
-      return new Promise((resolve) => this.setTimeout(resolve, ms));
+      const { scope } = resources.get(this);
+      return new Promise((resolve, reject) => {
+        open(scope);
+        let settled = false;
+        const forget = scope.own(() => {
+          if (!settled) {
+            settled = true;
+            reject(new SDKError("ECLOSED", "Page scope is closed"));
+          }
+        });
+        try {
+          this.setTimeout(() => {
+            if (!settled) {
+              settled = true;
+              forget();
+              resolve();
+            }
+          }, ms);
+        } catch (error) {
+          if (!settled) {
+            settled = true;
+            forget();
+            reject(error);
+          }
+        }
+      });
     }
     release() {
       resources.get(this).scope.dispose();
@@ -246,6 +281,17 @@ export function createFalconApp(options) {
   }
 
   return class App extends falcon.App {
+    applyMeasuredViewport(viewport) {
+      check(isMeasuredViewport(viewport), "Expected active measured viewport");
+      // Firmware-specific 1:1 setup must be verified by the port, not inferred from a setter name.
+      if (!display) throw new SDKError("ENOTSUP", "Unscaled display port unavailable");
+      const applied = invoke(display, "applyUnscaledViewport", [
+        this,
+        { width: viewport.width, height: viewport.height },
+      ]);
+      if (applied !== true) throw new SDKError("EIO", "Unscaled viewport was not acknowledged");
+      return viewport;
+    }
     onLaunch(...args) {
       super.onLaunch(...args);
       if (setViewPort !== undefined) this.setViewPort(setViewPort);
