@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { packageApp } from "./package.js";
 import type { BuildContext } from "./build.js";
@@ -24,11 +24,50 @@ async function run(): Promise<void> {
   await mkdir(join(root, ".falcon_tmp"), { recursive: true });
   if (!(await info.init(root))) throw new Error("Invalid Falcon project.");
   // Use the build steps directly: the public CLI and build action send telemetry.
-  const build = fromFalcon(join(falcon, "src/steps/build.js"));
+  // Legacy CLI plugins can resolve packages before its own alias plugin.
+  // Pin selected feature entries at the front, scoped to this build worker only.
+  let aliases: Record<string, string> = {};
+  try {
+    const app = JSON.parse(await readFile(join(root, "src/app.json"), "utf8"));
+    aliases = Object.fromEntries(
+      Object.entries(app.options?.alias ?? {})
+        .filter(([key, value]) => key.startsWith("dictpen-lib/") && typeof value === "string")
+        .map(([key, value]) => [key, resolve(root, value as string).replaceAll("\\", "/")]),
+    );
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  const restore: Array<() => void> = [];
+  try {
+    if (Object.keys(aliases).length)
+      for (const name of ["rollup.config.js", "rollup.config.service.js"]) {
+        const path = fromFalcon.resolve(join(falcon, "src/libs", name));
+        const original = fromFalcon(path);
+        const cached = fromFalcon.cache[path]!;
+        cached.exports = async (...args: unknown[]) => {
+          const config = await original(...args);
+          if (!Array.isArray(config?.input?.plugins))
+            throw new Error("Unsupported Falcon Rollup config");
+          config.input.plugins.unshift({
+            name: "dictpen-platform",
+            resolveId(source: string) {
+              return Object.hasOwn(aliases, source) ? aliases[source] : null;
+            },
+          });
+          return config;
+        };
+        restore.push(() => {
+          cached.exports = original;
+        });
+      }
+    const build = fromFalcon(join(falcon, "src/steps/build.js"));
+    await build({ minify: false, mock: false, env: [] });
+  } finally {
+    for (const reset of restore.reverse()) reset();
+  }
   const qjsc = fromFalcon(join(falcon, "src/steps/qjsc.js"));
   const manifest = fromFalcon(join(falcon, "src/steps/manifest.js"));
   const share = fromFalcon(join(falcon, "src/libs/share.js"));
-  await build({ minify: false, mock: false, env: [] });
   await qjsc(share.internalModules);
   await manifest.generate();
   if (adapter.validate) await adapter.validate(context);

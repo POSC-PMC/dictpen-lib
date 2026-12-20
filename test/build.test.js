@@ -220,9 +220,14 @@ test("configured JS target enters the compiler staging and never rewrites consum
   const original = JSON.stringify({ pages: { index: "app.js" } });
   await writeFile(join(project, "src/app.json"), original);
   await writeFile(join(project, "dictpen-lib.json"), JSON.stringify(config));
+  for (const name of ["rollup.config.js", "rollup.config.service.js"])
+    await writeFile(
+      join(falcon, "src/libs", name),
+      `module.exports=()=>({input:{plugins:[{name:'earlier-node-resolver',resolveId:()=>'/wrong/universal.js'}]}})`,
+    );
   await writeFile(
     join(falcon, "src/steps/build.js"),
-    `module.exports=async()=>{const f=require('fs'),p=require('path'),i=require('../libs/appinfo');const a=JSON.parse(f.readFileSync(p.join(process.cwd(),'src/app.json'))).options.alias;if(!a['dictpen-lib/core'].endsWith('/core/x7p/index.js'))throw Error('target override ignored');if(!a['dictpen-lib/pm'].endsWith('/pm/universal/index.js'))throw Error('universal fallback ignored');if(f.existsSync(p.join(process.cwd(),'libs')))throw Error('pure JS acquired native deps');f.writeFileSync(p.join(i.getFalconBuildDir(),'app.js'),'compiled')}`,
+    `module.exports=async()=>{const f=require('fs'),p=require('path'),i=require('../libs/appinfo');const a=JSON.parse(f.readFileSync(p.join(process.cwd(),'src/app.json'))).options.alias;if(!a['dictpen-lib/core'].endsWith('/core/x7p/index.js'))throw Error('target override ignored');if(!a['dictpen-lib/pm'].endsWith('/pm/universal/index.js'))throw Error('universal fallback ignored');for(const name of ['rollup.config.js','rollup.config.service.js']){const c=await require('../libs/'+name)({});if(c.input.plugins[0].resolveId('dictpen-lib/core')!==a['dictpen-lib/core'])throw Error('earlier resolver bypassed target');}if(f.existsSync(p.join(process.cwd(),'libs')))throw Error('pure JS acquired native deps');f.writeFileSync(p.join(i.getFalconBuildDir(),'app.js'),'compiled')}`,
   );
   const result = run("--target", "arm64");
   assert.equal(result.status, 0, result.stderr);
