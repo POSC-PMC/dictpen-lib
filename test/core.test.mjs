@@ -18,6 +18,42 @@ test("unconfigured host: no fabricated profile or native fallback", () => {
   assert.equal(sdk.supports("constructor"), false);
 });
 
+test("logical size uses complete explicitly injected host pairs without rotating or measuring metadata", () => {
+  const falcon = { env: { deviceWidth: "560", deviceHeight: 170, width: 999, height: 999 } };
+  const legacy = { env: { width: 800, height: 254 } };
+  const sdk = createPenSDK({ falcon, legacy });
+  assert.equal(sdk.supports("device.logicalSize"), true);
+  assert.deepEqual(sdk.device.logicalSize(), { width: 560, height: 170, source: "falcon.env" });
+  falcon.env.deviceWidth = 360; falcon.env.deviceHeight = 640;
+  assert.deepEqual(sdk.device.logicalSize(), { width: 360, height: 640, source: "falcon.env" });
+  assert.deepEqual(sdk.device.info(), { model: null, falcon: null, api: null, width: 360, height: 640 });
+  assert.deepEqual(createCore({ legacy }).device.logicalSize(), { width: 800, height: 254, source: "fs.env" });
+});
+
+test("logical size isolates throwing and invalid metrics, never combines dimensions from different pairs", () => {
+  const legacy = { env: { width: 800, height: 254 } };
+  const falcon = { env: { get deviceWidth() { throw Error("private"); }, deviceHeight: 480, width: 560, height: 170 } };
+  assert.deepEqual(createCore({ falcon, legacy }).device.logicalSize(), { width: 560, height: 170, source: "falcon.env" });
+  for (const env of [{ deviceWidth: true, deviceHeight: 480 }, { deviceWidth: 1000, height: 500 }, { deviceWidth: Infinity, deviceHeight: 500 }, { deviceWidth: 500, deviceHeight: -1 }, { deviceWidth: 32769, deviceHeight: 500 }]) {
+    assert.deepEqual(createCore({ falcon: { env }, legacy }).device.logicalSize(), { width: 800, height: 254, source: "fs.env" });
+  }
+  const throwing = { get env() { throw Error("private host data"); } };
+  assert.deepEqual(createCore({ falcon: throwing, legacy }).device.logicalSize(), { width: 800, height: 254, source: "fs.env" });
+});
+
+test("missing logical size is diagnostic ENOTSUP and never borrows a model or global profile", () => {
+  const previous = globalThis.$falcon;
+  globalThis.$falcon = { env: { deviceWidth: 936, deviceHeight: 280 } };
+  try {
+    for (const sdk of [createCore(), createPenSDK({ falcon: { env: { deviceWidth: 560 } } }), createCore({ falcon: { get env() { throw Error("private"); } } })]) {
+      assert.throws(() => sdk.device.logicalSize(), error => error.code === "ENOTSUP" && /logical viewport/i.test(error.message) && !/private/.test(error.message));
+    }
+  } finally {
+    if (previous === undefined) delete globalThis.$falcon;
+    else globalThis.$falcon = previous;
+  }
+});
+
 test("native result must be a uint32, host failures do not leak details", () => {
   assert.equal(
     createCore({ native: { challenge: () => 4294967295 } }).native.challenge(1),

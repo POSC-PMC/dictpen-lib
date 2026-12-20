@@ -94,6 +94,25 @@ import { createCamera } from "dictpen-lib/camera";
 import { createPenSDK } from "dictpen-lib/core";
 ```
 
+`createPenSDK({falcon, legacy}).device.logicalSize()` 只读取显式宿主的完整逻辑尺寸对（优先 falcon.env，缺失时才查注入的 legacy.env），附带来源，不旋转、不混合不同来源的宽高，也不查找全局宿主或型号预设。缺少有效完整尺寸报 ENOTSUP。它是宿主逻辑元数据，不能代替上面的 `measureViewport` 渲染测量、物理面板画像或触控标定。
+
+## 原厂 miniapp 设备工具（仅 Node）
+
+`dictpen-lib/miniapp-device` 提供 host-side `createMiniappDeviceTools()`：显式 serial 设备选择、结构化枚举错误、只读 uname profile、设备实际 CLI 帮助证据、经帮助核验的日志快照与唯一截图。它不导入 OpenFalcon agent、不猜固件或显示布局，也没有任意 shell、安装/停机/备份部署入口。详细契约见 [设备工具说明](features/miniapp-device/README.md)。
+
+```js
+import { createMiniappDeviceTools } from "dictpen-lib/miniapp-device";
+const tools = createMiniappDeviceTools({ timeoutMs: 10000 });
+const inventory = tools.listDevices();
+const serial = process.env.PEN_SERIAL;
+if (!serial) throw new Error("Select a device and set PEN_SERIAL");
+const device = tools.device(serial);
+const profile = device.profile();
+const help = device.help();
+```
+
+`snapshotLogs()` 只使用该设备实际存在且帮助证实的非 follow logread 导出；无此证据报 ENOTSUP，不猜日志路径。截图显式调用 `capture({diagnosticScratch:true})`，仅创建/清理 SDK 独占临时目录，通过两次 pull 校验 PNG 稳定副本；不更改应用 storage 或状态。快照字节标记为私有数据，不打印或提交。设备认证需求交人工，SDK 不代为认证或切换目标。此模块不加入 Falcon/QuickJS 应用运行时依赖。
+
 ## 开发构建
 
 `pnpm build` 只构建开发套件 TypeScript，`pnpm build:native` 才显式进入 Make 流程，`pnpm typecheck` 检查类型。`pnpm test` 执行根 test 回归；Falcon 构建 fixture 需设置 `PENSDK_NODE18`。

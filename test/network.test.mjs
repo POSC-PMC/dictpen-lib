@@ -111,6 +111,15 @@ test("Falcon request maps formal object headers/statusCode/data; no guessed time
   assert.deepEqual(await n.download(dl("ok")).result, bytes("ok"));
 });
 
+test("Falcon legacy statusCode reply retains body fallback when data is absent", async () => {
+  const http = { request: () => ({ statusCode: 200, body: "回包" }) };
+  const n = factory(createFalconTransport(http, { redirectsDisabled: true }));
+  const result = await n.request({ url: U });
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body, bytes("回包"));
+  n.close();
+});
+
 test("GET retries bounded; POST requires explicit consent and is never replayed", async () => {
   let calls = 0;
   const t = {
