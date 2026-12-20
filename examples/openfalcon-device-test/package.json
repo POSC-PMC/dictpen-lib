@@ -1,0 +1,13 @@
+{
+  "name": "dictpen-openfalcon-device-test",
+  "version": "0.1.5",
+  "description": "Isolated on-device SDK contract checks; memory adapters are not native OpenFalcon evidence",
+  "private": true,
+  "type": "module",
+  "dependencies": { "dictpen-lib": "file:../..", "falcon-ui": "1.0.3" },
+  "devDependencies": { "aiot-vue-cli": "1.0.32" },
+  "appName": "SDK Contract Test",
+  "appid": "8000000000000986",
+  "quickjs": { "version": "20200705", "bigNum": false },
+  "single-js-bundle": true
+}
