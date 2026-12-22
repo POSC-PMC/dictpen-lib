@@ -4,7 +4,7 @@
 
 ## 开始使用
 
-开发工具使用 Node >=22.13；Falcon 1.0.32 编译子进程单独使用显式指定的 Node 18。
+开发工具使用 Node >=22.13。只有旧版 Falcon 1.0.32 使用单独指定的 Node 18；同版本号的 GitHub 版 Falcon 和 OpenFalcon 使用 SDK 所在的 Node。
 
 ```bash
 pnpm add dictpen-lib
@@ -30,7 +30,7 @@ import { createFalconSDK } from "dictpen-lib/core";
 
 ## 一套源码，多目标出包
 
-[七目标示例](examples/multi-framework/README.md)共享业务与页面，分别使用原厂 Falcon、固定修订的 GitHub 版 Falcon 和 OpenFalcon 构建链。按[构建指南](docs/multi-framework-build.md)设置工具链后运行 `pnpm exec dictpen-lib build . --all --node /path/to/node18`。身份、适配入口、附加依赖与输出目录按目标隔离，回执区分共享输入摘要和最终包摘要。
+[七目标示例](examples/multi-framework/README.md)共享业务与页面，分别使用原厂 Falcon、固定修订的 GitHub 版 Falcon 和 OpenFalcon 构建链。按[构建指南](docs/multi-framework-build.md)设置工具链后运行 `pnpm exec dictpen-lib build . --all --node /path/to/node18`。用 `extraInputs` 隔离框架入口和资源；回执区分共享输入、附加输入和最终包的摘要。[上游复核与验收交接](docs/handoff-unified-matrix.md)
 
 原厂可选 [原生网络](docs/native-network.md) 提供 HTTPS 分块、TCP/UDP、TLS、mTLS、WSS 和 OpenSSL 常用接口。须显式开启 native 打包并提供 ABI 回执。`miniapp-device` 和 `stock-deploy` 仅在电脑端使用，不进入设备包。见[社区来源](docs/community-fusion.md)与[集成交接](docs/handoff-main.md)。
 
@@ -132,7 +132,7 @@ pnpm exec dictpen-lib build . --target x7p --node /path/to/node18 --falcon-cli /
 pnpm exec dictpen-lib build . --all --node /path/to/node18
 ```
 
-应用需忽略 `build/` 和 `dist/device/`。每目标独立 staging，只复制 build.inputs；校验 manifest cert、native 字节一致性和 ELF ABI 后原子发布 AMR 与哈希报告。失败保留此前成功包。命令不下载编译器、不安装设备、不调用编译器遥测入口。`--appid` 仅覆盖 staging 测试身份。应用专用 native 可配置本地 build.adapter 导出 prepare(context)/validate(context)，不耦合进入通用 feature。
+应用需忽略 `build/` 和 `dist/device/`。每目标独立 staging，应用源码来自 `build.inputs` 与目标的 `extraInputs`；原厂校验 manifest cert、native 字节一致性和 ELF ABI 后发布 AMR 与哈希报告。失败保留此前成功包。命令不下载编译器、不安装设备、不调用编译器遥测入口。`--appid` 仅覆盖 staging 测试身份。应用专用 native 可配置本地 build.adapter 导出 prepare(context)/validate(context)，不耦合进入通用 feature。
 
 ### 真机测试
 

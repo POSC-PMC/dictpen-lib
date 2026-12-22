@@ -22,25 +22,29 @@ OpenFalcon 依赖与调用证据见 [构建契约](openfalcon-build-contract.md)
 {
   "features": ["core", "http", "media"],
   "build": {
-    "inputs": ["src", "manifest.openfalcon.json", "tsconfig.json"],
+    "inputs": ["src/pages", "src/counter.js", "tsconfig.json"],
     "targets": {
       "device-arm-falcon": {
+        "extraInputs": ["src/app.js", "src/app.json"],
         "framework": "falcon",
         "arch": "arm",
         "quickjs": "20200705",
         "bigNum": false
       },
       "device-arm64-falcon": {
+        "extraInputs": ["src/app.js", "src/app.json"],
         "framework": "falcon",
         "arch": "aarch64",
         "quickjs": "20200705",
         "bigNum": false
       },
       "device-arm64-openfalcon": {
+        "extraInputs": ["src/openfalcon.js", "manifest.openfalcon.json"],
+        "designHeight": 280,
         "framework": "openfalcon",
         "arch": "aarch64",
         "toolchain": "/path/to/built/OpenFalcon-SDK",
-        "toolchainRevision": "b6b0ad5685118c0dea333ae84838b1dfd78d01ea",
+        "toolchainRevision": "81c03be288479e7af3b9f4fa3b7deb4f5656c11b",
         "entry": "src/openfalcon.js",
         "manifest": "manifest.openfalcon.json",
         "openSource": false,
@@ -82,6 +86,10 @@ GitHub 版由 SDK 将已选模块映射到本次暂存目录。不要在 `app.js
 
 ## 不复制源码的目标差异
 
+- `extraInputs` 是目标自己的文件或目录列表，保留项目内相对路径，不覆盖共享文件。使用 `/`，不能包含空段、`.`、`..`、符号链接，不能指向构建目录、依赖、根清单等保留位置。和 `build.inputs` 或同目标其他附加项按大小写不敏感比较，父子路径也算冲突。若共享项已有 `src`，先缩成 `src/pages` 等公共路径，再把 `src/app.js` 留给原厂。其他目标可重复选择同一文件。
+- `designHeight` 只用于 OpenFalcon，必须为正安全整数。共享源清单仍需有效设计高度；目标值只覆盖本次暂存副本，不根据架构和营销型号推算，实际值见 `tools.designHeight`。现有单清单项目可省略这两个新字段。使用同名自定义 adapter 参数时应先迁移。
+- 新版 [Vite 插件](https://github.com/POSC-PMC/OpenFalcon-SDK/blob/81c03be288479e7af3b9f4fa3b7deb4f5656c11b/packages/vite-plugin/src/index.ts#L243-L263)从清单读取 `openfalcon.codeSplitting`。示例通过 `import()` 加载同一 Vue 页面。旧修订的单文件构建不等于验证过多分块，需核对真实产物。
+
 任何原生依赖都要求显式 `build.nativeMode: "package"`、`nativeTarget`、`nativeAbi` 以及匹配目标的预编译库和构建回执，见[原生示例](native-network.md)。CLI 不自动调用 make。`hostOnly: true` 的电脑端模块不参与设备 staging。
 
 - `features` 放所有目标共同依赖；目标 `extraFeatures` 放专属依赖，如原厂追加 `["storage"]`，OpenFalcon 追加 `["openfalcon"]`。两份列表内及之间不能重名；回执 `features` 记录最终导出，选了 `nativeTarget` 时也记录该字段。它们说明可导入的模块，不说明实际调用或固件支持。专属导入放在对应框架入口，不放共享业务文件。原厂专属 native 放入对应目标的追加列表，并另行指定经验证的 `nativeTarget`。
@@ -92,11 +100,11 @@ GitHub 版由 SDK 将已选模块映射到本次暂存目录。不要在 `app.js
 ## 隔离与发布
 
 - 回执 `inputsSha256` 取自 `build.inputs` 实际暂存的文件相对路径及内容，计算在目标配置写入和 adapter 执行之前。同一次调用中若后续目标与首份暂存摘要不同，该目标失败，已成功的包保留；恢复输入后重新运行整批。它不含空目录、未列入输入的依赖或适配器运行结果，不替代最终包 `sha256`。
-- 每个组合从同一份输入建立新的 staging，不原地修改源码或 package；OpenFalcon 的 manifest 仅在 staging 中写入有效目标身份和共同版本。
+- 目标有附加输入时，回执另记 `extraInputsSha256`，同样按实际暂存文件路径和内容计算；它允许随目标不同。两份输入摘要都在目标覆盖前计算，不包含编译器或最终清单。每个组合从同一份共享输入建立新的 staging，不原地修改源码或 package。
 - `--all` 为每个目标分别运行，即使某个构建失败也继续后续组合，最终汇总非零退出。未知框架/非法目标配置先拒绝，不悄悄转成 Falcon。
 - 每目标产物保持 `dist/device/<target>/<appid>.<version>.amr` 与 JSON 回执；不同框架必须使用不同 target ID，不覆盖彼此包。路径名中的版本沿用已有规则以 `_` 替换 `.`。
 - 先核对输出 manifest、入口和 bytecode，再调用对应 verifier；成功后才发布 AMR/回执。失败保留上一次成功包，不拿历史包充本轮成功。
-- OpenFalcon 的 BC5 模式要求 `of_app/app.js.bin` 存在，逐个检查 `of_app/` 下含嵌套目录的 `.js.bin` 非空且首字节为 5，并拒绝残留 `.js` 或 `.js.map`。根目录两份 BC1 提示入口独立校验。首字节检查不等同于在目标宿主完成反序列化、求值或页面启动。
+- OpenFalcon 的 BC5 模式要求 `of_app/app.js.bin` 存在，逐个检查业务 `.js.bin` 含标记 5 和后续数据，拒绝残留 `.js` 或 `.js.map`；源码模式拒绝空 JS 和混入的 `.js.bin`。两份根 BC1 提示入口单独校验。打包前按路径固定输出摘要，打包后逐项读取 ZIP，比对内容并拒绝遗漏、重复或额外文件；这不等同于在目标宿主完成反序列化、求值或页面启动。
 - 原厂 cert 校验与 OpenFalcon 的包验证是两套规则，不要求 OpenFalcon 假造原厂 cert。OpenFalcon 首版拒绝 native feature 和 libs 输入；同 CPU 的原厂 `.so` 也不能冒充 BC5 QuickJS ABI 兼容。
 - 构建目录、最终产物及中间文件必须被消费项目 Git 忽略，不能把生成包、编译后的 plugin、工具链或设备资料提交到 SDK 源码仓库。
 

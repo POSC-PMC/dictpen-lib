@@ -96,18 +96,25 @@ async function fixture(t) {
       "  manifest.openfalcon.minApiLevel = options.minApiLevel",
       "  manifest.openfalcon.entry = 'of_app/app.js'",
       "  if (source.includes('WRONG_ID')) manifest.appid = '8000000000000888'",
+      "  if (source.includes('WRONG_HEIGHT')) manifest.openfalcon.designHeight = 999",
       "  const out = config.build.outDir; fs.mkdirSync(path.join(out, 'of_app'), {recursive:true})",
       "  fs.writeFileSync(path.join(out, 'manifest.json'), JSON.stringify(manifest))",
       "  fs.writeFileSync(path.join(out, 'app.js.bin'), Buffer.from([source.includes('BAD_BC1') ? 5 : 1,0,0]))",
       "  fs.writeFileSync(path.join(out, 'index.js.bin'), Buffer.from([1,0,0]))",
       "  if (options.openSource) fs.writeFileSync(path.join(out, 'of_app/app.js'), source)",
       "  else fs.writeFileSync(path.join(out, 'of_app/app.js.bin'), Buffer.from([source.includes('BAD_BC5') ? 4 : 5,0,0]))",
+      "  if (source.includes('STALE_BIN')) fs.writeFileSync(path.join(out, 'of_app/old.js.bin'), Buffer.from([5,0]))",
       "  if (!options.openSource) {",
       "    fs.mkdirSync(path.join(out,'of_app/chunks'))",
       "    fs.writeFileSync(path.join(out,'of_app/chunks/page.js.bin'), Buffer.from(source.includes('EMPTY_CHUNK') ? [] : [source.includes('BAD_CHUNK') ? 1 : 5,0]))",
+      "    if (source.includes('TAG_ONLY')) fs.writeFileSync(path.join(out,'of_app/chunks/page.js.bin'), Buffer.from([5]))",
       "  }",
       "  const sdk = JSON.parse(fs.readFileSync(path.join(root,'node_modules/dictpen-lib/package.json'),'utf8'))",
       "  fs.writeFileSync(path.join(out, 'fixture-observation.json'), JSON.stringify({source,manifest,exports:Object.keys(sdk.exports),node:process.version,privateStaged:fs.existsSync(path.join(root,'private.txt'))}))",
+      "  const chunks = ['of_app/app.js']",
+      "  if (!options.openSource) chunks.push('of_app/chunks/page.js')",
+      "  if (source.includes('LOST_CHUNK')) chunks.push('of_app/chunks/lost.js')",
+      "  return {output:chunks.map(fileName => ({type:'chunk',fileName}))}",
       "}",
     ].join("\n"),
   );
@@ -129,8 +136,15 @@ async function fixture(t) {
       "import {spawnSync} from 'node:child_process'",
       'export function openfalcon(options) { return {name:"openfalcon-fixture",fixtureOptions:options} }',
       "export function packDirectoryToAmr(input, output) {",
+      "  const fixture = JSON.parse(fs.readFileSync(path.join(input,'fixture-observation.json'),'utf8'))",
+      "  if (fixture.source.includes('REPACK')) fs.writeFileSync(path.join(input,'of_app/chunks/page.js.bin'), Buffer.from([5,9]))",
       `  const result=spawnSync(process.execPath,['-e',${JSON.stringify(compressor)},input,output],{encoding:'utf8'})`,
       "  if(result.status!==0)throw Error(result.stderr || 'fixture packing failed')",
+      "  if (fixture.source.includes('BAD_SEPARATOR')) {",
+      "    const data = fs.readFileSync(output)",
+      "    for (let i = data.indexOf('of_app/app.js'); i !== -1; i = data.indexOf('of_app/app.js', i+1)) data[i+6] = 92",
+      "    fs.writeFileSync(output, data)",
+      "  }",
       "  const manifest=JSON.parse(fs.readFileSync(path.join(input,'manifest.json'),'utf8'))",
       "  fs.writeFileSync(output+'.verify.json',JSON.stringify({ok:true,appId:manifest.appid,version:manifest.version,openSource:manifest.openfalcon.openSource,errors:[],warnings:[]}))",
       "  return {fileCount:4,byteSize:fs.statSync(output).size}",
@@ -331,6 +345,78 @@ async function preservedArtifact(f, target) {
   assert.equal(await readFile(f.output(target) + ".json", "utf8"), "previous successful report");
 }
 
+test("matrix isolates extra inputs and design heights without changing shared sources", async (t) => {
+  const f = await fixture(t);
+  await put(join(f.project, "compact/entry.js"), "export default 'compact-only'");
+  await put(join(f.project, "wide/entry.js"), "export default 'wide-only'");
+  await f.configure({
+    compact: f.profile({ extraInputs: ["compact"], entry: "compact/entry.js", designHeight: 172 }),
+    wide: f.profile({ extraInputs: ["wide/entry.js"], entry: "wide/entry.js" }),
+  });
+  const config = join(f.project, "dictpen-lib.json");
+  const data = JSON.parse(await readFile(config, "utf8"));
+  data.build.adapter = "adapter.cjs";
+  await put(config, json(data));
+  await put(
+    join(f.project, "adapter.cjs"),
+    [
+      "exports.prepare = ({root,target}) => {",
+      "  const other = target === 'compact' ? 'wide' : 'compact'",
+      "  if (require('fs').existsSync(require('path').join(root,other))) throw Error('cross-target leak')",
+      "}",
+    ].join("\n"),
+  );
+  const result = f.run("--all");
+  assert.equal(result.status, 0, diagnostic(result));
+  const receipts = [];
+  for (const [target, height] of [
+    ["compact", 172],
+    ["wide", 280],
+  ]) {
+    const root = await f.unpack(target);
+    const manifest = JSON.parse(await readFile(join(root, "manifest.json"), "utf8"));
+    assert.equal(manifest.openfalcon.designHeight, height);
+    assert.equal(
+      await readFile(join(root, "of_app/app.js"), "utf8"),
+      `export default '${target}-only'`,
+    );
+    const receipt = JSON.parse(await readFile(f.output(target) + ".json", "utf8"));
+    assert.equal(receipt.tools.designHeight, height);
+    assert.match(receipt.extraInputsSha256, /^[a-f0-9]{64}$/);
+    receipts.push(receipt);
+  }
+  assert.equal(receipts[0].inputsSha256, receipts[1].inputsSha256);
+  assert.notEqual(receipts[0].extraInputsSha256, receipts[1].extraInputsSha256);
+  assert.equal(
+    await readFile(join(f.project, "manifest.openfalcon.json"), "utf8"),
+    f.sourceManifest,
+  );
+});
+
+test("matrix rejects conflicting or reserved extra inputs before staging", async (t) => {
+  const f = await fixture(t);
+  const invalid = [
+    ["src"],
+    ["SRC/sub"],
+    ["assets", "assets/img"],
+    ["./dist"],
+    ["libs"],
+    ["Icons/a.js", "icons/b.js"],
+    ["node_modules/pkg"],
+    ["../other"],
+    ["package.json"],
+    [".git/config"],
+    "assets",
+  ];
+  await f.configure(
+    Object.fromEntries(invalid.map((extraInputs, i) => [`bad${i}`, f.profile({ extraInputs })])),
+  );
+  const result = f.run("--all");
+  assert.notEqual(result.status, 0);
+  for (const i of invalid.keys()) assert.match(result.stderr, new RegExp(`bad${i}: .*extraInputs`));
+  await assert.rejects(readdir(join(f.project, "build")), { code: "ENOENT" });
+});
+
 test("OpenFalcon produces separate source and BC5 device reports from the same entry", async (t) => {
   const f = await fixture(t);
   await f.configure({
@@ -440,7 +526,34 @@ for (const scenario of [
     error: /BC5.*chunks\/page/,
   },
   { name: "invalid BC1 fallback", source: "// BAD_BC1", error: /BC1/ },
+  { name: "stale bytecode in source mode", source: "// STALE_BIN", error: /old.js.bin/ },
+  {
+    name: "noncanonical ZIP path",
+    source: "// BAD_SEPARATOR",
+    error: /invalid characters|archive entry/i,
+  },
+  {
+    name: "tag-only BC5 chunk",
+    profile: { openSource: false },
+    source: "// TAG_ONLY",
+    error: /BC5.*chunks/,
+  },
+  {
+    name: "changed archive chunk",
+    profile: { openSource: false },
+    source: "// REPACK",
+    error: /archive.*chunks/i,
+  },
+  { name: "missing source chunk", source: "// LOST_CHUNK", error: /missing.*lost\.js/i },
+  {
+    name: "missing BC5 chunk",
+    profile: { openSource: false },
+    source: "// LOST_CHUNK",
+    error: /missing.*lost\.js\.bin/i,
+  },
   { name: "wrong compiled identity", source: "// WRONG_ID", error: /identity|source policy/i },
+  { name: "wrong compiled design height", source: "// WRONG_HEIGHT", error: /designHeight/i },
+  { name: "invalid target design height", profile: { designHeight: 0 }, error: /designHeight/i },
   { name: "compiler failure", source: "// FAIL_BUILD", error: /OpenFalcon fixture build failed/ },
   {
     name: "missing explicit display height",

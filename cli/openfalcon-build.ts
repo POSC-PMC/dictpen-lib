@@ -1,6 +1,8 @@
 import { access, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { pipeline } from "node:stream/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { filesIn } from "./package.js";
@@ -8,6 +10,45 @@ import type { BuildContext } from "./build.js";
 
 const record = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
+
+// A valid entry module does not guarantee that every lazy chunk survived packing.
+async function verifyArchive(amr: string, expected: Map<string, string>) {
+  const { zip } = createRequire(import.meta.url)("compressing");
+  await new Promise<void>((resolve, reject) => {
+    const archive = new zip.UncompressStream({
+      source: amr,
+      yauzl: { decodeStrings: true, strictFileNames: true },
+    });
+    archive.on("error", reject);
+    archive.on(
+      "entry",
+      (
+        { name, type, yauzl }: { name: string; type: string; yauzl: { fileNameLength: number } },
+        stream: NodeJS.ReadableStream,
+        next: () => void,
+      ) => {
+        if (type === "directory") return next();
+        const hash = createHash("sha256");
+        pipeline(stream, hash).then(() => {
+          // compressing normalizes './' and repeated separators in entry names.
+          if (
+            Buffer.byteLength(name) !== yauzl.fileNameLength ||
+            expected.get(name) !== hash.digest("hex")
+          ) {
+            reject(new Error(`Unexpected or changed OpenFalcon archive entry: ${name}`));
+          }
+          expected.delete(name);
+          next();
+        }, reject);
+      },
+    );
+    archive.on("finish", () => {
+      if (expected.size)
+        reject(new Error(`Missing OpenFalcon archive entry: ${expected.keys().next().value}`));
+      else resolve();
+    });
+  });
+}
 
 /** Invoke the audited plugin API, never the interactive CLI or a project Vite config. */
 async function run(): Promise<void> {
@@ -114,6 +155,7 @@ async function run(): Promise<void> {
   manifest.version = pkg.version;
   // The source policy is explicit, avoiding prompts and writes to the original project.
   manifest.openfalcon.openSource = profile.openSource;
+  if (profile.designHeight !== undefined) manifest.openfalcon.designHeight = profile.designHeight;
   await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
 
   const alias = [
@@ -127,7 +169,7 @@ async function run(): Promise<void> {
   const output = join(root, ".openfalcon_");
   // OPENFALCON_DEV would silently force source mode despite an explicit BC5 profile.
   process.env.OPENFALCON_DEV = "0";
-  await vite.build({
+  const bundles = await vite.build({
     root,
     configFile: false,
     publicDir: false,
@@ -145,9 +187,19 @@ async function run(): Promise<void> {
   });
   if (adapter.validate) await adapter.validate({ ...context, output });
   const files = await filesIn(output);
+  // Vite reports JS names even when closeBundle has replaced them with BC5.
+  for (const bundle of Array.isArray(bundles) ? bundles : [bundles]) {
+    for (const chunk of bundle.output) {
+      if (chunk.type !== "chunk") continue;
+      const name = chunk.fileName + (profile.openSource ? "" : ".bin");
+      if (!files[name]) throw new Error(`Missing OpenFalcon compiled chunk: ${name}`);
+    }
+  }
   if (Object.keys(files).some((name) => name.startsWith("libs/") || /\.so(?:\.|$)/.test(name)))
     throw new Error("OpenFalcon native libraries need a separate verified ABI adapter.");
   const stagedManifest = JSON.parse(await readFile(join(output, "manifest.json"), "utf8"));
+  if (stagedManifest.openfalcon?.designHeight !== manifest.openfalcon.designHeight)
+    throw new Error("OpenFalcon compiled manifest designHeight mismatch.");
   if (
     stagedManifest.appid !== pkg.appid ||
     stagedManifest.version !== pkg.version ||
@@ -157,25 +209,30 @@ async function run(): Promise<void> {
       Math.max(profile.minApiLevel!, Number(manifest.openfalcon.minApiLevel ?? 1))
   )
     throw new Error("OpenFalcon compiled manifest identity or source policy mismatch.");
+  const entry = profile.openSource ? "of_app/app.js" : "of_app/app.js.bin";
+  if (!files[entry]) throw new Error(`Missing OpenFalcon entry: ${entry}`);
+  const expected = new Map<string, string>();
+  for (const [name, path] of Object.entries(files)) {
+    const bytes = await readFile(path);
+    expected.set(name, createHash("sha256").update(bytes).digest("hex"));
+    if (!name.startsWith("of_app/")) continue;
+    if (profile.openSource) {
+      if (name.endsWith(".js.bin") || (name.endsWith(".js") && !bytes.length))
+        throw new Error(`Invalid OpenFalcon source module: ${name}`);
+    } else if (/\.js(?:\.map)?$/.test(name)) {
+      throw new Error(`Retained OpenFalcon BC5 source: ${name}`);
+    } else if (name.endsWith(".js.bin") && (bytes.length < 2 || bytes[0] !== 5)) {
+      throw new Error(`Invalid OpenFalcon BC5 bytecode: ${name}`);
+    }
+  }
   for (const stub of ["app.js.bin", "index.js.bin"]) {
     const bytes = await readFile(join(output, stub));
-    if (!bytes.length || bytes[0] !== 1)
+    if (bytes.length < 2 || bytes[0] !== 1)
       throw new Error(`Invalid OpenFalcon BC1 fallback stub: ${stub}`);
-  }
-  if (profile.openSource) {
-    const source = await readFile(join(output, "of_app/app.js"));
-    if (!source.length) throw new Error("Empty OpenFalcon source entry.");
-  } else {
-    if (!files["of_app/app.js.bin"]) throw new Error("Missing OpenFalcon BC5 entry.");
-    for (const [name, path] of Object.entries(files)) {
-      if (!name.startsWith("of_app/")) continue;
-      if (/\.js(?:\.map)?$/.test(name)) throw new Error(`Retained OpenFalcon BC5 source: ${name}`);
-      if (name.endsWith(".js.bin") && (await readFile(path))[0] !== 5)
-        throw new Error(`Invalid OpenFalcon BC5 bytecode: ${name}`);
-    }
   }
   const amr = join(root, "package.amr");
   await plugin.packDirectoryToAmr(output, amr);
+  await verifyArchive(amr, expected);
   const verified = await verifier.verifyAmr(amr);
   if (
     !verified.ok ||
@@ -193,6 +250,7 @@ async function run(): Promise<void> {
       compilerRevision: revision.stdout.trim(),
       vite: vite.version ?? null,
       mode: profile.openSource ? "source" : "bc5",
+      designHeight: manifest.openfalcon.designHeight,
       fileCount: verified.fileCount,
       warnings: verified.warnings || [],
     }),
