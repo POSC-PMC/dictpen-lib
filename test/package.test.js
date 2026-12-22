@@ -50,6 +50,14 @@ async function fixture(t, source, { name = 'libcrypto.so.1.1', built = source } 
 }
 
 for (const [arch, other] of [['arm', 'aarch64'], ['aarch64', 'arm']]) {
+  test(`rejects partial ${arch} headers and non-shared ELF in .so files`, async t => {
+    const data = elfHeader(arch);
+    const short = await fixture(t, data.subarray(0, arch === 'arm' ? 40 : 20));
+    await assert.rejects(validatePackage(short.root, arch), /Invalid ELF header/);
+    data.writeUInt16LE(1, 16);
+    const object = await fixture(t, data);
+    await assert.rejects(validatePackage(object.root, arch), /Invalid ELF header/);
+  });
   test(`rejects ${other} versioned shared libraries in an ${arch} package`, async t => {
     const { root } = await fixture(t, elfHeader(other));
     await assert.rejects(validatePackage(root, arch), {
@@ -78,6 +86,23 @@ for (const [arch, other] of [['arm', 'aarch64'], ['aarch64', 'arm']]) {
       });
     });
   }
+}
+
+for (const name of ['assets/data', 'icon.png']) {
+  test(`rejects ELF outside libs even with a valid cert or icon exemption: ${name}`, async t => {
+    const { root, manifest, manifestPath } = await fixture(t, elfHeader('arm'));
+    const bytes = elfHeader('arm');
+    await mkdir(join(root, '.falcon_', 'assets'));
+    await writeFile(join(root, '.falcon_', name), bytes);
+    if (name === 'icon.png') {
+      manifest.icon = name;
+      await writeFile(join(root, 'package.json'), JSON.stringify({ ...manifest, icon: name }));
+    } else {
+      manifest.cert[name] = { size: bytes.length, md5: createHash('md5').update(bytes).digest('hex') };
+    }
+    await writeFile(manifestPath, JSON.stringify(manifest));
+    await assert.rejects(validatePackage(root, 'arm'), /ELF outside libs/);
+  });
 }
 
 test('validates ELF architecture even without a shared-library suffix', async t => {

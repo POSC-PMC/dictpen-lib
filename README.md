@@ -119,9 +119,15 @@ const help = device.help();
 
 `snapshotLogs()` 只使用该设备实际存在且帮助证实的非 follow logread 导出；无此证据报 ENOTSUP，不猜日志路径。截图显式调用 `capture({diagnosticScratch:true})`，仅创建/清理 SDK 独占临时目录，通过两次 pull 校验 PNG 稳定副本；不更改应用 storage 或状态。快照字节标记为私有数据，不打印或提交。设备认证需求交人工，SDK 不代为认证或切换目标。此模块不加入 Falcon/QuickJS 应用运行时依赖。
 
+### 可选的主机工具
+
+触控和更新是独立的 Node 子路径，不属于上面的诊断入口，也不在 `configure` 中选择。`dictpen-lib/miniapp-device/touch` 需要现场探测和同设备标定；`dictpen-lib/miniapp-device/update` 只对应已验证的原厂槽位格式，正常退出应用并校验电脑端备份后才允许同身份升级。不能用它替代首次安装或通用恢复工具。见[设备工具说明](features/miniapp-device/README.md)。
+
+可选的 [原生 WebSocket 构建与库校验](features/miniapp-native/README.md)通过 `dictpen-lib/miniapp-native/build`、`dictpen-lib/miniapp-native/keyboard-build`、`dictpen-lib/miniapp-native/verify-libs` 在主机执行。固件头文件、外部键盘和工具链不随 npm 包分发，不会在安装阶段下载。不同设备仍须分别核对 ABI 和宿主导出。
+
 ## 开发构建
 
-`pnpm build` 只构建开发套件 TypeScript，`pnpm build:native` 才显式进入 Make 流程，`pnpm typecheck` 检查类型。`pnpm test` 执行根 test 回归；Falcon 构建 fixture 需设置 `PENSDK_NODE18`。
+`pnpm build` 只构建开发套件 TypeScript，`pnpm build:native` 才显式进入 Make 流程，`pnpm typecheck` 检查类型。`pnpm test` 执行根 test 与可选原生扩展的主机测试；Falcon 构建 fixture 需设置 `PENSDK_NODE18`。见[基线整合交接](docs/handoff-consolidation.md)。
 
 ### 统一 Falcon 应用构建
 

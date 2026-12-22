@@ -18,6 +18,8 @@ export async function filesIn(root: string, prefix = ""): Promise<Record<string,
   return files;
 }
 
+const hasElfMagic = (bytes: Buffer) => bytes.length >= 4 && bytes.readUInt32LE(0) === 0x464c457f;
+
 export async function validatePackage(root: string, arch: string): Promise<void> {
   const pkg = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
   const built = join(root, ".falcon_");
@@ -34,6 +36,7 @@ export async function validatePackage(root: string, arch: string): Promise<void>
   ][]) {
     if (name === "manifest.json" || !files[name]) throw new Error(`Invalid cert entry: ${name}`);
     const data = await readFile(files[name]);
+    if (!name.startsWith("libs/") && hasElfMagic(data)) throw new Error(`ELF outside libs: ${name}`);
     if (
       !cert ||
       cert.size !== data.length ||
@@ -42,9 +45,10 @@ export async function validatePackage(root: string, arch: string): Promise<void>
       throw new Error(`Manifest cert mismatch: ${name}`);
   }
   for (const name of Object.keys(files)) {
-    if (name === "manifest.json" || (name === manifest.icon && name === basename(pkg.icon || "")))
-      continue;
-    if (!Object.hasOwn(manifest.cert, name)) throw new Error(`File missing from cert: ${name}`);
+    if (name === "manifest.json" || Object.hasOwn(manifest.cert, name)) continue;
+    if (name !== manifest.icon || name !== basename(pkg.icon || ""))
+      throw new Error(`File missing from cert: ${name}`);
+    if (hasElfMagic(await readFile(files[name]!))) throw new Error(`ELF outside libs: ${name}`);
   }
   let libraries: Record<string, string> = {};
   try {
@@ -62,7 +66,7 @@ export async function validatePackage(root: string, arch: string): Promise<void>
     const data = await readFile(file);
     if (!data.equals(await readFile(files["libs/" + name]!)))
       throw new Error(`Library changed: ${name}`);
-    const isElf = data.length >= 4 && data.readUInt32LE(0) === 0x464c457f;
+    const isElf = hasElfMagic(data);
     if (
       (isElf || /\.so(?:\.|$)/.test(basename(name))) &&
       (data.length < 20 ||
@@ -79,6 +83,12 @@ export async function validatePackage(root: string, arch: string): Promise<void>
       (data.length < 40 || (data.readUInt32LE(36) & 0xff000600) !== 0x05000400)
     )
       throw new Error(`Wrong ELF ABI for arm (expected EABI5 hard-float): ${name}`);
+    if (
+      isElf &&
+      (data.length < (arch === "arm" ? 52 : 64) ||
+        (/\.so(?:\.|$)/.test(basename(name)) && data.readUInt16LE(16) !== 3))
+    )
+      throw new Error(`Invalid ELF header or shared library type: ${name}`);
   }
 }
 

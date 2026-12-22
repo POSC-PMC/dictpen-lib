@@ -9,10 +9,19 @@
   "files": [
     "dist/cli",
     "dist/features",
-    "features/*/feature.json"
+    "features/*/feature.json",
+    "scripts/miniapp-native.cjs",
+    "features/miniapp-native/README.md",
+    "features/miniapp-native/native/ws/penws.c",
+    "features/miniapp-native/scripts/keyboard-build.cjs",
+    "features/miniapp-native/scripts/stage.cjs",
+    "features/miniapp-native/scripts/verify-libs.cjs"
   ],
   "type": "module",
   "exports": {
+    "./miniapp-native/build": "./scripts/miniapp-native.cjs",
+    "./miniapp-native/keyboard-build": "./features/miniapp-native/scripts/keyboard-build.cjs",
+    "./miniapp-native/verify-libs": "./features/miniapp-native/scripts/verify-libs.cjs",
     "./miniapp-device": {
       "types": "./dist/features/miniapp-device/index.d.ts",
       "import": "./dist/features/miniapp-device/index.js",
@@ -31,7 +40,7 @@
     "format": "pnpm format:oxfmt && pnpm format:clice",
     "format:oxfmt": "oxfmt . '!third_party/**'",
     "format:clice": "find features -path '*/native/*' -type f \\( -name '*.cpp' -o -name '*.cc' -o -name '*.c' -o -name '*.h' -o -name '*.hpp' \\) -exec clice format --workspace . {} +",
-    "test": "tsc && node --test --test-concurrency=1 \"test/*.test.*\""
+    "test": "tsc && node --test --test-concurrency=1 \"test/*.test.*\" \"tests/miniapp-native/*.test.cjs\""
   },
   "dependencies": {
     "@inquirer/prompts": "^8.8.1",
