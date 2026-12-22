@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile, rm, readdir } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, rm, readdir, readFile } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import { buildProject } from "../dist/cli/build.js";
 
@@ -40,4 +40,13 @@ test("OpenFalcon profiles validate their own contract without requesting Node 18
   const root = await project(t, { framework: "openfalcon", arch: "aarch64" });
   await assert.rejects(buildProject(root, { all: true }), /OpenFalcon.*profile/);
   assert.equal((await readdir(root)).includes("build"), false);
+});
+
+test("drive-relative build inputs cannot escape the project on Windows", async (t) => {
+  const root = await project(t, { arch: "arm", quickjs: "20200705", bigNum: false });
+  const path = join(root, "dictpen-lib.json");
+  const config = JSON.parse(await readFile(path, "utf8"));
+  config.build.inputs = ["Z:unavailable"];
+  await writeFile(path, JSON.stringify(config));
+  await assert.rejects(buildProject(root, { all: true }), /Invalid input path/);
 });

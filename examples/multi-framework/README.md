@@ -14,7 +14,7 @@
 | [manifest.openfalcon.json](manifest.openfalcon.json) | OpenFalcon 的入口、逻辑设计高度与空权限声明 |
 | [dictpen-lib.example.json](dictpen-lib.example.json) | 七目标配置；共同导出 core/http，原厂追加 storage，另一框架追加 openfalcon。仅开放导入，不自动调用 |
 
-OpenFalcon 入口从 manifest 读取名称与版本。构建器在每个目标的独立 staging 中以目标 AppID 和 package 版本覆盖 OpenFalcon manifest，源文件保持不变。
+`build.inputs` 只有页面、计数逻辑和 tsconfig。Falcon 的 `extraInputs` 选择 `src/app.js` 与 `src/app.json`，OpenFalcon 则选择 `src/openfalcon.js` 与清单。构建器只修改暂存清单。OpenFalcon 的 `codeSplitting: true` 配合动态 `import()` 生成独立页面分块；原厂继续按原有方式注册页面。
 
 ## 准备本地工具
 
@@ -28,7 +28,7 @@ cp dictpen-lib.example.json dictpen-lib.json
 
 `dictpen-lib.json` 是本地工作配置，已被忽略；仓库保留的是手写的 `dictpen-lib.example.json`。Windows PowerShell 可用 `Copy-Item dictpen-lib.example.json dictpen-lib.json` 完成同一复制步骤。
 
-将两个 OpenFalcon 目标的 `toolchain` 都替换为本机已构建的 OpenFalcon-SDK checkout 路径。修订必须为 `b6b0ad5685118c0dea333ae84838b1dfd78d01ea`，且包含 plugin、SDK 与 verifier。准备步骤见 [多框架构建说明](../../docs/multi-framework-build.md)。
+将两个 OpenFalcon 目标的 `toolchain` 都替换为本机已构建的 OpenFalcon-SDK checkout 路径。示例锁定 `81c03be288479e7af3b9f4fa3b7deb4f5656c11b`，且需包含 plugin、SDK 与 verifier。准备步骤见 [多框架构建说明](../../docs/multi-framework-build.md)。
 
 将 `modern.toolchain` 替换为已装开发依赖的 `penosext/aiot-vue-cli` 干净 Git 工作树，锁定示例所列提交。没有准备此工具时，可从本地配置移除 `modern` 或用 `--target` 单选其他项。沿用原四目标时保留表格前四行。
 
@@ -50,7 +50,7 @@ pnpm exec dictpen-lib build . --all --node /absolute/path/to/node18
 | a6p-falcon | falcon | arm | 旧版 CLI；要求 `storage/a6p/index.js` |
 | x7p-falcon | falcon | aarch64 | 旧版 CLI；要求 `core/x7p/index.js` |
 
-以上是架构与框架组合示例，**不是机型兼容表**。没有为特定固件认定 ABI、屏幕参数或运行时支持。`openfalcon.designHeight=240` 是本应用选择的逻辑设计值，不是硬件屏幕高度或跨设备默认值；共享页面布局本身使用 vw/vh。
+以上是架构与框架组合示例，**不是机型兼容表**。OpenFalcon 两目标分别选用 280 和 254 的逻辑设计高度；省略目标 `designHeight` 时保留源清单的 240。三者都是应用设计值，不是硬件探测结果；共享布局使用 vw/vh。核对两包回执的 `tools.designHeight` 和各自包内清单，源清单应保持不变。
 
 示例按表中顺序使用 `8000000000000960` 至 `8000000000000966`，版本为 `1.0.0`。这些仅是离线测试身份；实际发布前改用自有 AppID。若需共享 package 身份，移除各目标的 `appid`。示例不安装、不部署，原厂提示 stub 不代表业务已在原厂运行。
 

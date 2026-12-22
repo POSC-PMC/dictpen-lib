@@ -15,6 +15,8 @@ export interface BuildProfile {
   framework?: "falcon" | "openfalcon";
   appid?: string;
   extraFeatures?: string[];
+  extraInputs?: string[];
+  designHeight?: number;
   arch: "arm" | "aarch64";
   quickjs?: string;
   bigNum?: boolean;
@@ -56,12 +58,14 @@ function localPath(project: string, value: unknown, label: string): string {
     typeof value !== "string" ||
     !value ||
     isAbsolute(value) ||
+    value.includes(":") ||
     value.includes("\\") ||
     value.split("/").some((part) => part === "..")
   )
     throw new Error(`Invalid ${label} path.`);
   const path = resolve(project, value);
-  if (!relative(project, path) || relative(project, path).startsWith(".."))
+  const child = relative(project, path);
+  if (!child || isAbsolute(child) || child.startsWith(".."))
     throw new Error(`Invalid ${label} path.`);
   return path;
 }
@@ -79,15 +83,74 @@ async function requireIgnored(project: string, path: string): Promise<void> {
     throw new Error(`Build output must be Git-ignored: ${relative(project, path)}`);
 }
 
-async function digestInputs(root: string) {
-  const hash = createHash("sha256");
+interface Input {
+  name: string;
+  path: string;
+}
+
+const reservedInputs = new Set([
+  "build",
+  "dist",
+  "node_modules",
+  ".git",
+  "libs",
+  ".falcon_",
+  ".falcon_tmp",
+  ".openfalcon_",
+  "package.json",
+  "dictpen-lib.json",
+  "build-context.json",
+  "build-tools.json",
+  "package.amr",
+]);
+
+function targetInputs(project: string, names: unknown, shared: Input[]): Input[] {
+  if (names === undefined) return [];
+  if (!Array.isArray(names)) throw new Error("Invalid extraInputs list.");
+  const roots = new Set<string>();
+  const spelling = new Map<string, string>();
+  function register(name: string, check: boolean) {
+    let prefix = "";
+    for (const part of name.split("/")) {
+      prefix += part + "/";
+      const key = prefix.toLowerCase();
+      if (check && (roots.has(key) || (spelling.has(key) && spelling.get(key) !== prefix)))
+        throw new Error(`Overlapping or case-conflicting extraInputs path: ${name}`);
+      spelling.set(key, prefix);
+    }
+    roots.add(prefix.toLowerCase());
+  }
+  for (const source of shared) register(source.name, false);
+  return names.map((name) => {
+    const path = localPath(project, name, "extraInputs");
+    const key = name.toLowerCase();
+    if (
+      name.split("/").some((part: string) => !part || /[. ]$|:/.test(part)) ||
+      reservedInputs.has(key.split("/")[0]!) ||
+      spelling.has(key + "/")
+    )
+      throw new Error(`Reserved or overlapping extraInputs path: ${name}`);
+    register(name, true);
+    return { name, path };
+  });
+}
+
+async function digestInputs(root: string, extras: Input[]) {
+  const shared = createHash("sha256");
+  const extra = createHash("sha256");
   for (const [name, path] of Object.entries(await filesIn(root))) {
+    const hash = extras.some((item) => name === item.name || name.startsWith(item.name + "/"))
+      ? extra
+      : shared;
     const content = createHash("sha256")
       .update(await readFile(path))
       .digest("hex");
     hash.update(JSON.stringify([name, content]) + "\n");
   }
-  return hash.digest("hex");
+  return {
+    stagedDigest: shared.digest("hex"),
+    extraInputsSha256: extras.length ? extra.digest("hex") : undefined,
+  };
 }
 
 async function selection(names: unknown, shared: string[] = []) {
@@ -131,9 +194,10 @@ export async function buildProject(
   if (!Array.isArray(inputs)) throw new Error("Invalid build inputs.");
   const sources = inputs.map((input) => {
     const path = localPath(project, input, "input");
-    if (["build", "dist", "node_modules", ".git", "libs"].includes(String(input).split("/")[0]!))
+    const name = relative(project, path).replaceAll("\\", "/");
+    if (reservedInputs.has(name.split("/")[0]!.toLowerCase()))
       throw new Error("Invalid build input directory.");
-    return { path, name: String(input) };
+    return { path, name };
   });
   const adapter =
     build.adapter === undefined ? undefined : localPath(project, build.adapter, "adapter");
@@ -145,7 +209,7 @@ export async function buildProject(
     throw new Error("Invalid application appid/version.");
   const plans = new Map<
     string,
-    { appid: string; name: string; features: string[]; native: string[] }
+    { appid: string; name: string; features: string[]; native: string[]; extras: Input[] }
   >();
   const profileErrors = new Map<string, unknown>();
   for (const id of selected as string[]) {
@@ -154,6 +218,13 @@ export async function buildProject(
       if (!record(profile) || (profile.arch !== "arm" && profile.arch !== "aarch64"))
         throw new Error(`Invalid target profile: ${id}`);
       const framework = profile.framework ?? "falcon";
+      if (
+        profile.designHeight !== undefined &&
+        (framework !== "openfalcon" ||
+          !Number.isSafeInteger(profile.designHeight) ||
+          Number(profile.designHeight) <= 0)
+      )
+        throw new Error(`Invalid OpenFalcon designHeight: ${id}`);
       if (framework === "falcon") {
         if (
           typeof profile.quickjs !== "string" ||
@@ -224,6 +295,7 @@ export async function buildProject(
         name: `${appid}.${pkg.version.replaceAll(".", "_")}.amr`,
         features: extra.features,
         native,
+        extras: targetInputs(project, profile.extraInputs, sources),
       });
     } catch (error) {
       profileErrors.set(id, error);
@@ -253,7 +325,7 @@ export async function buildProject(
     let root: string | undefined;
     try {
       if (profileErrors.has(target)) throw profileErrors.get(target);
-      const { appid, name, features, native } = plans.get(target)!;
+      const { appid, name, features, native, extras } = plans.get(target)!;
       const profile = build.targets[target] as unknown as BuildProfile;
       const framework = profile.framework ?? "falcon";
       const jsTarget = profile.jsTarget ?? (framework === "falcon" ? target : "universal");
@@ -297,7 +369,14 @@ export async function buildProject(
       await mkdir(join(project, "build"), { recursive: true });
       root = await mkdtemp(join(project, "build", `dictpen-${target}-`));
       await requireIgnored(project, join(root, "package.json"));
-      for (const source of sources)
+      for (const source of [...sources, ...extras]) {
+        // cp's filter sees the selected root and descendants, not its parents.
+        let parent = project;
+        for (const part of source.name.split("/").slice(0, -1)) {
+          parent = join(parent, part);
+          if ((await lstat(parent)).isSymbolicLink())
+            throw new Error(`Symlink build input: ${parent}`);
+        }
         await cp(source.path, join(root, source.name), {
           recursive: true,
           filter: async (sourcePath) => {
@@ -306,7 +385,8 @@ export async function buildProject(
             return true;
           },
         });
-      const stagedDigest = await digestInputs(root);
+      }
+      const { stagedDigest, extraInputsSha256 } = await digestInputs(root, extras);
       inputsSha256 ??= stagedDigest;
       if (stagedDigest !== inputsSha256)
         throw new Error("Shared build inputs changed during this build; rerun the matrix.");
@@ -387,6 +467,7 @@ export async function buildProject(
         jsTarget,
         jsEntries,
         inputsSha256,
+        extraInputsSha256,
         sourceRevision: sourceRevision.status === 0 ? sourceRevision.stdout.trim() : null,
         sourceDirty: sourceState.status === 0 ? sourceState.stdout.trim().length > 0 : null,
         ...(framework === "openfalcon"
