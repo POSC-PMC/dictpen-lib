@@ -1,1 +1,1 @@
-{ "native": false }
+{ "native": false, "hostOnly": true }

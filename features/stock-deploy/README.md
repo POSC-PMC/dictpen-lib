@@ -16,6 +16,8 @@ device.start('index'); // separate request, not proof of a visible page
 
 Use a trusted, independently audited AMR. The helper checks root manifest identity, not publisher authenticity. Limits: 128 MiB archive and expanded content, 4 MiB manifest, 8192 entries. Each process has a 30 s timeout and 4 MiB output limit. Device calls block the host event loop.
 
-Use one writer per device. The helper checks for an existing registration, reserved indexes and orphan paths before transfer and after verifying the staged SHA-256. This reduces races but the stock installer has no atomic create-only primitive. No upgrade, uninstall or key injection is exposed. Only the generated temporary AMR is removed.
+Use one writer per device. The helper checks for an existing registration, reserved indexes and orphan paths before transfer and after verifying the staged SHA-256. This reduces races but the stock installer has no atomic create-only primitive. No upgrade, uninstall or key injection is exposed. Staging requires exclusive creation of a private `/tmp/fresh-<uuid>` directory. Cleanup targets only its `app.amr` and uses nonrecursive `rmdir` for the empty directory. A failed reservation never triggers cleanup.
+
+Duplicate root JSON keys (including case and escape variants) are rejected. If a receipt includes `appid`, it must agree with the requested ID.
 
 Installation requires a numeric zero `ret` and agreement between the registry, active slot manifest and requested version. Bare JSON and an exact action label followed by a newline and JSON are accepted. After a timeout, malformed receipt or cleanup error the install may already have taken effect: call `device.installed()` and inspect state before any further action. No automatic retries. Exit through the application UI.

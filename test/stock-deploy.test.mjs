@@ -19,7 +19,7 @@ async function setup(t, opts = {}) {
   const file = join(dir, "test.amr");
   const archive = new zip.Stream();
   for (let i = 0; i < (opts.copies ?? 1); i++)
-    archive.addEntry(Buffer.from(JSON.stringify(row(opts.id ?? appId))), {
+    archive.addEntry(Buffer.from(opts.raw ?? JSON.stringify(row(opts.id ?? appId))), {
       relativePath: "manifest.json",
     });
   const bytes = await buffer(archive);
@@ -36,8 +36,11 @@ async function setup(t, opts = {}) {
     const [, , op, cmd, remote] = args;
     calls.push(op === "push" ? `push ${remote}` : cmd);
     let stdout;
-    if (op === "push") {
+    if (cmd.startsWith("umask 077")) {
+      stdout = opts.reserve ?? "reserved";
+    } else if (op === "push") {
       assert.equal(cmd, file);
+      if (opts.pushFailure) return { status: 1, stdout: "", stderr: opts.pushFailure };
       stdout = "";
     } else if (cmd.startsWith("cat ") && cmd.endsWith("/packages.json"))
       stdout =
@@ -53,7 +56,7 @@ async function setup(t, opts = {}) {
       present = !opts.absent;
       stdout = opts.reply ?? 'install:\r\r\n{"ret":0}';
     } else if (cmd.startsWith("/bin/miniapp_cli start ")) stdout = opts.start ?? '{"ret":0}';
-    else if (cmd.startsWith("rm -f ")) stdout = "";
+    else if (cmd.startsWith("[ ! -L ")) stdout = opts.cleanup ?? "clean";
     else throw Error(`Unexpected command: ${cmd}`);
     return { stdout, stderr: "", status: 0 };
   };
@@ -64,9 +67,38 @@ test("both stock backups are mandatory without a wildcard fallback", async (t) =
   const { device, calls } = await setup(t, { probe: "" });
   assert.throws(() => device.check(), /Incomplete/);
   const script = calls.at(-1);
+  assert.ok(script.includes('[ -d "$dir" ]') && script.includes('[ -f "$file" ]'));
   for (const suffix of [".bak", ".pstore-bak"])
     assert.ok(script.includes(`packages.json${suffix}`));
   assert.ok(!script.includes("packages.json.*") && script.includes('[ -s "$file" ] || exit 2'));
+});
+test("ambiguous root identity cannot reach a device even when the last ID matches", async (t) => {
+  for (const key of ["appid", "app\\u0069d", "AppId"]) {
+    const raw = `{"${key}":"2222222222222222","appid":"${appId}","version":"1.0"}`;
+    const { device, calls, file } = await setup(t, { raw });
+    await assert.rejects(device.install(file), /ambiguous/i);
+    assert.equal(calls.length, 0);
+  }
+});
+test("failed reservation never pushes or deletes; auth loss during push stops cleanup", async (t) => {
+  for (const opts of [{ reserve: "" }, { pushFailure: "adb: device unauthorized." }]) {
+    const { device, calls, file } = await setup(t, opts);
+    await assert.rejects(device.install(file));
+    assert.equal(
+      calls.some((c) => c.startsWith("push ")),
+      !!opts.pushFailure,
+    );
+    assert.ok(!calls.some((c) => c.includes("rm -f ") || c.includes("miniapp_cli")));
+  }
+});
+test("partial push failure only removes its own staging file; missing cleanup receipt fails", async (t) => {
+  for (const opts of [{ pushFailure: "transfer interrupted" }, { cleanup: "" }]) {
+    const { device, calls, file } = await setup(t, opts);
+    await assert.rejects(device.install(file));
+    const remote = calls.find((c) => c.startsWith("push ")).slice(5);
+    const dir = remote.slice(0, -8);
+    assert.equal(calls.at(-1), `[ ! -L ${dir} ] && rm -f ${remote} && rmdir ${dir} && echo clean`);
+  }
 });
 test("expired authentication prevents even staging cleanup", async (t) => {
   const { device, calls, file } = await setup(t, {
@@ -104,8 +136,10 @@ test("transfer mismatch or collision during staging prevents install and cleans 
     await assert.rejects(device.install(file));
     assert.ok(!calls.some((c) => c.includes("miniapp_cli")));
     const remote = calls.find((c) => c.startsWith("push ")).slice(5);
-    assert.match(remote, /^\/tmp\/fresh-[a-f0-9-]+\.amr$/);
-    assert.equal(calls.at(-1), `rm -f ${remote}`);
+    assert.match(remote, /^\/tmp\/fresh-[a-f0-9-]+\/app\.amr$/);
+    const dir = remote.slice(0, -8);
+    assert.ok(calls.includes(`umask 077 && mkdir ${dir} && echo reserved`));
+    assert.equal(calls.at(-1), `[ ! -L ${dir} ] && rm -f ${remote} && rmdir ${dir} && echo clean`);
   }
 });
 test("strict install receipt and independent registry/slot verification are both required", async (t) => {
@@ -114,6 +148,8 @@ test("strict install receipt and independent registry/slot verification are both
     { reply: 'junk {"ret":0}' },
     { reply: '{"ret":1}' },
     { reply: '{"ret":"0"}' },
+    { reply: '{"ret":0,"appid":"2222222222222222"}' },
+    { reply: '{"ret":1,"ret":0}' },
     { absent: true },
     { manifest: { appid: appId, version: "2.0" } },
   ]) {

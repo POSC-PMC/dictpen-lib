@@ -22,6 +22,31 @@ const indexes = [
 ];
 const limit = 128 * 1024 * 1024;
 
+// JSON.parse keeps the last key; the stock reader may take the first one.
+// Scan only validated JSON and only root keys (including escaped spellings).
+function parseRoot(text: string) {
+  const value = JSON.parse(text);
+  const keys = new Set<string>();
+  let depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === "{" || c === "[") depth++;
+    else if (c === "}" || c === "]") depth--;
+    else if (c === '"') {
+      const start = i;
+      while (text[++i] !== '"') if (text[i] === "\\") i++;
+      if (depth !== 1) continue;
+      let next = i + 1;
+      while (/\s/.test(text.charAt(next))) next++;
+      if (text[next] !== ":") continue;
+      const key = JSON.parse(text.slice(start, i + 1)).toLowerCase();
+      if (keys.has(key) || key.includes("\0")) throw Error("Ambiguous JSON key");
+      keys.add(key);
+    }
+  }
+  return value;
+}
+
 // Read the root manifest without extracting any archive paths to the host.
 async function inspect(file: string, appId: string) {
   const stat = statSync(file);
@@ -60,7 +85,7 @@ async function inspect(file: string, appId: string) {
         .on("end", next);
     });
   });
-  const mf = JSON.parse(Buffer.concat(parts).toString());
+  const mf = parseRoot(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(parts)));
   if (mf?.appid !== appId || typeof mf.version !== "string" || !mf.version)
     throw Error("AMR identity mismatch");
   return {
@@ -124,7 +149,7 @@ export function createStockDeploy({ serial, appId, run }: StockDeployOptions) {
   const shell = (cmd: string) => execute("shell", cmd);
   function inventory() {
     const text = shell(`cat ${registry}`);
-    const rows: unknown = JSON.parse(text)?.packages;
+    const rows: unknown = parseRoot(text)?.packages;
     if (
       !Array.isArray(rows) ||
       !rows.length ||
@@ -145,13 +170,13 @@ export function createStockDeploy({ serial, appId, run }: StockDeployOptions) {
     const result = shell(
       [
         `for dir in ${roots.join(" ")} ${resources}/presetpkgs; do`,
-        '  [ -r "$dir" ] && [ -x "$dir" ] || exit 2',
+        '  [ -d "$dir" ] && [ -r "$dir" ] && [ -x "$dir" ] || exit 2',
         `  for item in "$dir"/${appId} "$dir"/${appId}.amr; do`,
         '    if [ -e "$item" ] || [ -L "$item" ]; then echo occupied; exit; fi',
         "  done",
         "done",
         `for file in ${indexes.join(" ")}; do`,
-        '  [ -s "$file" ] || exit 2',
+        '  [ -f "$file" ] && [ -s "$file" ] || exit 2',
         `  grep -Fq ${appId} "$file"; case $? in 0) echo occupied; exit;; 1) :;; *) exit 2;; esac`,
         "done",
         "echo clear",
@@ -169,7 +194,7 @@ export function createStockDeploy({ serial, appId, run }: StockDeployOptions) {
         .some((root) => ["a", "b"].some((slot) => row.installPath === `${root}/${appId}/${slot}/`))
     )
       throw Error("Missing or unknown installed slot");
-    const manifest = JSON.parse(shell(`cat ${row.installPath}manifest.json`));
+    const manifest = parseRoot(shell(`cat ${row.installPath}manifest.json`));
     if (
       manifest?.appid !== appId ||
       typeof manifest.version !== "string" ||
@@ -184,18 +209,23 @@ export function createStockDeploy({ serial, appId, run }: StockDeployOptions) {
     const prefix = `${action}:\n`;
     let receipt;
     try {
-      receipt = JSON.parse(text.startsWith(prefix) ? text.slice(prefix.length) : text);
+      receipt = parseRoot(text.startsWith(prefix) ? text.slice(prefix.length) : text);
     } catch {
       throw Error(`Unknown ${action} receipt; inspect device state before retrying`);
     }
     if (receipt?.ret !== 0) throw Error(`Stock ${action} failed`);
+    if (receipt.appid !== undefined && receipt.appid !== appId)
+      throw Error(`Stock ${action} identity mismatch`);
     return { ret: 0 };
   }
   async function install(file: string) {
     const path = resolve(file);
     const { version, sha256 } = await inspect(path, appId);
     if (!check().available) throw Error("App ID occupied");
-    const remote = `/tmp/fresh-${randomUUID()}.amr`;
+    const dir = `/tmp/fresh-${randomUUID()}`;
+    const remote = `${dir}/app.amr`;
+    if (shell(`umask 077 && mkdir ${dir} && echo reserved`) !== "reserved")
+      throw Error("Failed to reserve staging directory");
     try {
       execute("push", path, remote);
       if (shell(`sha256sum ${remote}`).split(/\s+/)[0] !== sha256)
@@ -206,7 +236,11 @@ export function createStockDeploy({ serial, appId, run }: StockDeployOptions) {
       if (result.version !== version) throw Error("Installed version mismatch");
       return { ...result, ...receipt, sha256 };
     } finally {
-      if (!authLost) shell(`rm -f ${remote}`);
+      if (
+        !authLost &&
+        shell(`[ ! -L ${dir} ] && rm -f ${remote} && rmdir ${dir} && echo clean`) !== "clean"
+      )
+        throw Error("Incomplete staging cleanup; inspect device state before retrying");
     }
   }
   function start(page: string) {
