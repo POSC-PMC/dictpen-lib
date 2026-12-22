@@ -15,6 +15,27 @@ function hostError(error) {
 }
 const uint32 = (n) => Number.isInteger(n) && n >= 0 && n <= 0xffffffff;
 
+// Host-reported logical units only: this is not a measured renderer surface,
+// physical screen profile or touch calibration. Never discover global hosts.
+function logicalDimensions(readEnv, source) {
+  try {
+    const env = readEnv();
+    if (!env) return null;
+    for (const [widthKey, heightKey] of [["deviceWidth", "deviceHeight"], ["width", "height"]]) {
+      try {
+        const metric = value => {
+          if (typeof value !== "number" && typeof value !== "string") return null;
+          const size = Number(value);
+          return Number.isInteger(size) && size > 0 && size <= 32768 ? size : null;
+        };
+        const width = metric(env[widthKey]), height = metric(env[heightKey]);
+        if (width !== null && height !== null) return { width, height, source };
+      } catch (_) { /* Try the next complete pair, never mix sources. */ }
+    }
+  } catch (_) { /* A missing host or throwing getter is not a device profile. */ }
+  return null;
+}
+
 export function createViewport({ width, height, designWidth, designHeight, rawMatrix }) {
   check(
     [width, height, designWidth, designHeight].every((n) => Number.isInteger(n) && n > 0),
@@ -261,14 +282,21 @@ function createKV(storage, positional) {
 }
 
 export function createCore(options = {}) {
-  const { falcon, native } = options;
+  const { falcon, native, legacy } = options;
   const positional = Object.prototype.hasOwnProperty.call(options, "storageModule");
   const storage = positional
     ? options.storageModule
     : falcon && falcon.jsapi && falcon.jsapi.storage;
   const diagnostic = [];
+  const readLogicalSize = () => logicalDimensions(() => falcon && falcon.env, "falcon.env") ||
+    logicalDimensions(() => legacy && legacy.env, "fs.env");
   return {
     device: {
+      logicalSize() {
+        const size = readLogicalSize();
+        if (!size) fail("ENOTSUP", "Logical viewport unavailable: host must report a complete width/height pair");
+        return size;
+      },
       info() {
         const env = (falcon && falcon.env) || {};
         const size = (n) => (Number.isInteger(n) && n > 0 ? n : null);
@@ -304,6 +332,8 @@ export function createCore(options = {}) {
           return !!storage && typeof storage.getStorage === "function";
         case "kv.flush":
           return !!storage && typeof storage.setStorage === "function";
+        case "device.logicalSize":
+          return readLogicalSize() !== null;
         case "device.info":
         case "layout.viewport":
         case "page.scope":

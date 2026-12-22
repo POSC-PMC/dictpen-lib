@@ -13,6 +13,11 @@
   ],
   "type": "module",
   "exports": {
+    "./miniapp-device": {
+      "types": "./dist/features/miniapp-device/index.d.ts",
+      "import": "./dist/features/miniapp-device/index.js",
+      "default": "./dist/features/miniapp-device/index.js"
+    },
     "./*": {
       "types": "./dist/features/*/index.d.ts",
       "import": "./dist/features/*/index.js",
