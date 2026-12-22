@@ -5,13 +5,27 @@ import { createRequire } from "node:module";
 import { resolve, join, dirname, relative, isAbsolute } from "node:path";
 import { publishArtifact } from "./publish.js";
 import { fileURLToPath } from "node:url";
-import { readFeature } from "./features.js";
+import { deviceFeature } from "./features.js";
+import { filesIn } from "./package.js";
+import { stageSDK } from "./stage-sdk.js";
+import { verifyFalconCheckout } from "./falcon-toolchain.js";
 import { checkNativePolicy, verifyNativeReceipt, bindFeatureEntries } from "./platform.js";
 
 export interface BuildProfile {
+  framework?: "falcon" | "openfalcon";
+  appid?: string;
+  extraFeatures?: string[];
   arch: "arm" | "aarch64";
-  quickjs: string;
-  bigNum: boolean;
+  quickjs?: string;
+  bigNum?: boolean;
+  toolchain?: string;
+  toolchainRevision?: string;
+  typescript?: boolean;
+  entry?: string;
+  manifest?: string;
+  openSource?: boolean;
+  minApiLevel?: number;
+  requiredJsOverrides?: string[];
   nativeTarget?: string;
   nativeAbi?: string;
   jsTarget?: string;
@@ -23,6 +37,7 @@ export interface BuildContext {
   target: string;
   profile: BuildProfile;
   falcon: string;
+  jsEntries: Record<string, string>;
 }
 export interface BuildOptions {
   target?: string;
@@ -64,6 +79,31 @@ async function requireIgnored(project: string, path: string): Promise<void> {
     throw new Error(`Build output must be Git-ignored: ${relative(project, path)}`);
 }
 
+async function digestInputs(root: string) {
+  const hash = createHash("sha256");
+  for (const [name, path] of Object.entries(await filesIn(root))) {
+    const content = createHash("sha256")
+      .update(await readFile(path))
+      .digest("hex");
+    hash.update(JSON.stringify([name, content]) + "\n");
+  }
+  return hash.digest("hex");
+}
+
+async function selection(names: unknown, shared: string[] = []) {
+  if (
+    !Array.isArray(names) ||
+    new Set([...shared, ...names]).size !== shared.length + names.length ||
+    names.some((f: unknown) => typeof f !== "string" || !/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(f))
+  )
+    throw new Error("Invalid configuration: features.");
+  const native: string[] = [];
+  for (const feature of names as string[]) {
+    if ((await deviceFeature(sdkRoot, feature)).native) native.push(feature);
+  }
+  return { features: [...shared, ...names] as string[], native };
+}
+
 export async function buildProject(
   projectPath: string,
   options: BuildOptions = {},
@@ -72,23 +112,15 @@ export async function buildProject(
   const config = JSON.parse(await readFile(join(project, "dictpen-lib.json"), "utf8"));
   const pkg = JSON.parse(await readFile(join(project, "package.json"), "utf8"));
   if (options.appid !== undefined) pkg.appid = options.appid;
-  if (
-    !Array.isArray(config.features) ||
-    new Set(config.features).size !== config.features.length ||
-    config.features.some(
-      (f: unknown) => typeof f !== "string" || !/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(f),
-    )
-  )
-    throw new Error("Invalid configuration: features.");
-  const native: string[] = [];
-  for (const feature of config.features as string[]) {
-    if ((await readFeature(sdkRoot, feature)).native) native.push(feature);
-  }
+  const shared = await selection(config.features);
   const build = config.build;
   if (!record(build) || !record(build.targets) || !Object.keys(build.targets).length)
     throw new Error("No build targets configured.");
   if (options.all && options.target) throw new Error("Select either --target or --all.");
-  const selected = options.all ? Object.keys(build.targets) : [options.target];
+  const ids = Object.keys(build.targets);
+  if (new Set(ids.map((id) => id.toLowerCase())).size !== ids.length)
+    throw new Error("Colliding target names (case-insensitive).");
+  const selected = options.all ? ids : [options.target];
   if (
     selected.some(
       (id) => !id || !namePattern.test(id) || !Object.hasOwn(build.targets as object, id),
@@ -111,66 +143,158 @@ export async function buildProject(
     !/^[0-9A-Za-z._-]+$/.test(pkg.version)
   )
     throw new Error("Invalid application appid/version.");
-  const node = options.node ?? process.env.PENSDK_NODE18 ?? process.execPath;
-  const version = spawnSync(node, ["--version"], { encoding: "utf8" });
-  if (version.error || version.status !== 0) throw new Error(`Node unavailable: ${node}`);
-  if (!/^v18\./.test(version.stdout.trim()))
-    throw new Error("Falcon requires Node 18; use --node or PENSDK_NODE18.");
-  let entry = options.falconCli ?? process.env.PENSDK_AIOT_CLI;
-  if (!entry) {
-    const fromProject = createRequire(join(project, "package.json"));
-    try {
-      entry = join(dirname(fromProject.resolve("aiot-vue-cli/package.json")), "src/cli.js");
-    } catch {
-      throw new Error("Falcon compiler not found; install aiot-vue-cli or set --falcon-cli.");
-    }
-  }
-  const falcon = resolve(dirname(resolve(entry)), "..");
-  const falconPkg = JSON.parse(await readFile(join(falcon, "package.json"), "utf8"));
-  if (falconPkg.name !== "aiot-vue-cli" || falconPkg.version !== "1.0.32")
-    throw new Error("Supported Falcon compiler: aiot-vue-cli 1.0.32.");
+  const plans = new Map<
+    string,
+    { appid: string; name: string; features: string[]; native: string[] }
+  >();
+  const profileErrors = new Map<string, unknown>();
   for (const id of selected as string[]) {
-    const profile = build.targets[id];
-    if (
-      !record(profile) ||
-      !["arm", "aarch64"].includes(String(profile.arch)) ||
-      typeof profile.quickjs !== "string" ||
-      !/^\d{8}$/.test(profile.quickjs) ||
-      typeof profile.bigNum !== "boolean"
-    )
-      throw new Error(`Invalid target profile: ${id}`);
-    if (
-      profile.nativeTarget !== undefined &&
-      (typeof profile.nativeTarget !== "string" || !namePattern.test(profile.nativeTarget))
-    )
-      throw new Error(`Invalid native target: ${id}`);
-    if (
-      profile.jsTarget !== undefined &&
-      (typeof profile.jsTarget !== "string" || !namePattern.test(profile.jsTarget))
-    )
-      throw new Error(`Invalid JS target: ${id}`);
-    checkNativePolicy(build, profile, native);
+    try {
+      const profile = build.targets[id];
+      if (!record(profile) || (profile.arch !== "arm" && profile.arch !== "aarch64"))
+        throw new Error(`Invalid target profile: ${id}`);
+      const framework = profile.framework ?? "falcon";
+      if (framework === "falcon") {
+        if (
+          typeof profile.quickjs !== "string" ||
+          !/^\d{8}$/.test(profile.quickjs) ||
+          typeof profile.bigNum !== "boolean"
+        )
+          throw new Error(`Invalid target profile: ${id}`);
+        if (
+          profile.toolchain !== undefined ||
+          profile.toolchainRevision !== undefined ||
+          profile.typescript !== undefined
+        ) {
+          if (
+            typeof profile.toolchain !== "string" ||
+            !profile.toolchain.trim() ||
+            typeof profile.toolchainRevision !== "string" ||
+            !/^[a-f0-9]{40}$/.test(profile.toolchainRevision) ||
+            (profile.typescript !== undefined && typeof profile.typescript !== "boolean")
+          )
+            throw new Error(`Invalid Falcon toolchain: ${id}`);
+        }
+      } else if (framework === "openfalcon") {
+        if (
+          typeof profile.toolchain !== "string" ||
+          !profile.toolchain.trim() ||
+          typeof profile.toolchainRevision !== "string" ||
+          !/^[a-f0-9]{40}$/i.test(profile.toolchainRevision) ||
+          typeof profile.entry !== "string" ||
+          typeof profile.manifest !== "string" ||
+          typeof profile.openSource !== "boolean" ||
+          !Number.isSafeInteger(profile.minApiLevel) ||
+          Number(profile.minApiLevel) < 1
+        )
+          throw new Error(`Invalid OpenFalcon target profile: ${id}`);
+        localPath(project, profile.entry, "OpenFalcon entry");
+        localPath(project, profile.manifest, "OpenFalcon manifest");
+        if (profile.nativeTarget !== undefined || profile.nativeAbi !== undefined)
+          throw new Error(`OpenFalcon native target is not supported: ${id}`);
+      } else throw new Error(`Unknown framework for ${id}: ${String(framework)}`);
+      if (
+        profile.nativeTarget !== undefined &&
+        (typeof profile.nativeTarget !== "string" || !namePattern.test(profile.nativeTarget))
+      )
+        throw new Error(`Invalid native target: ${id}`);
+      if (
+        profile.jsTarget !== undefined &&
+        (typeof profile.jsTarget !== "string" || !namePattern.test(profile.jsTarget))
+      )
+        throw new Error(`Invalid JS target: ${id}`);
+      if (
+        profile.appid !== undefined &&
+        (typeof profile.appid !== "string" || !/^\d{10,20}$/.test(profile.appid))
+      )
+        throw new Error(`Invalid target appid: ${id}`);
+      const appid = options.appid ?? profile.appid ?? pkg.appid;
+      const extra = await selection(
+        profile.extraFeatures === undefined ? [] : profile.extraFeatures,
+        shared.features,
+      );
+      const native = [...shared.native, ...extra.native];
+      if (framework === "openfalcon" && native.length)
+        throw new Error(
+          "OpenFalcon native features require a separate verified ABI adapter; only JavaScript features are supported.",
+        );
+      checkNativePolicy(build, profile, native);
+      plans.set(id, {
+        appid,
+        name: `${appid}.${pkg.version.replaceAll(".", "_")}.amr`,
+        features: extra.features,
+        native,
+      });
+    } catch (error) {
+      profileErrors.set(id, error);
+    }
   }
   for (const source of sources) await lstat(source.path);
   await requireIgnored(project, join(project, "build/.dictpen-output-check"));
-  const name = `${pkg.appid}.${pkg.version.replaceAll(".", "_")}.amr`;
-  for (const target of selected as string[]) {
+  for (const [target, { name }] of plans) {
     const destination = join(project, "dist/device", target, name);
     await requireIgnored(project, destination);
     await requireIgnored(project, destination + ".json");
     await requireIgnored(project, join(dirname(destination), ".dictpen-publish-check/file"));
   }
-  await mkdir(join(project, "build"), { recursive: true });
   const outputs: string[] = [];
   const failures: string[] = [];
+  let inputsSha256: string | undefined;
+  const sourceRevision = spawnSync("git", ["rev-parse", "HEAD"], {
+    cwd: project,
+    encoding: "utf8",
+  });
+  const sourceState = spawnSync(
+    "git",
+    ["status", "--porcelain", "--untracked-files=normal", "--", "."],
+    { cwd: project, encoding: "utf8" },
+  );
   for (const target of selected as string[]) {
     let root: string | undefined;
     try {
+      if (profileErrors.has(target)) throw profileErrors.get(target);
+      const { appid, name, features, native } = plans.get(target)!;
       const profile = build.targets[target] as unknown as BuildProfile;
+      const framework = profile.framework ?? "falcon";
+      const jsTarget = profile.jsTarget ?? (framework === "falcon" ? target : "universal");
+      let node = process.execPath,
+        falcon = "";
+      if (framework === "falcon") {
+        if (profile.toolchain) {
+          if (Number(process.versions.node.split(".")[0]) < 22)
+            throw new Error("Pinned Falcon requires Node 22+.");
+          falcon = resolve(project, profile.toolchain);
+          verifyFalconCheckout(falcon, profile.toolchainRevision!);
+        } else {
+          node = options.node ?? process.env.PENSDK_NODE18 ?? process.execPath;
+          if (!isAbsolute(node) && (node.includes("/") || node.includes("\\")))
+            node = resolve(node);
+          const version = spawnSync(node, ["--version"], { encoding: "utf8" });
+          if (version.error || version.status !== 0) throw new Error(`Node unavailable: ${node}`);
+          if (!/^v18\./.test(version.stdout.trim()))
+            throw new Error("Falcon requires Node 18; use --node or PENSDK_NODE18.");
+          let entry = options.falconCli ?? process.env.PENSDK_AIOT_CLI;
+          if (!entry) {
+            const fromProject = createRequire(join(project, "package.json"));
+            try {
+              entry = join(dirname(fromProject.resolve("aiot-vue-cli/package.json")), "src/cli.js");
+            } catch {
+              throw new Error(
+                "Falcon compiler not found; install aiot-vue-cli or set --falcon-cli.",
+              );
+            }
+          }
+          falcon = resolve(dirname(resolve(entry)), "..");
+        }
+        const falconPkg = JSON.parse(await readFile(join(falcon, "package.json"), "utf8"));
+        if (falconPkg.name !== "aiot-vue-cli" || falconPkg.version !== "1.0.32")
+          throw new Error("Supported Falcon compiler: aiot-vue-cli 1.0.32.");
+      }
       const nativeRoot =
         build.nativeRoot === undefined
           ? join(sdkRoot, "dist/native")
           : localPath(project, build.nativeRoot, "nativeRoot");
+      await mkdir(join(project, "build"), { recursive: true });
       root = await mkdtemp(join(project, "build", `dictpen-${target}-`));
       await requireIgnored(project, join(root, "package.json"));
       for (const source of sources)
@@ -182,20 +306,32 @@ export async function buildProject(
             return true;
           },
         });
+      const stagedDigest = await digestInputs(root);
+      inputsSha256 ??= stagedDigest;
+      if (stagedDigest !== inputsSha256)
+        throw new Error("Shared build inputs changed during this build; rerun the matrix.");
       await writeFile(
         join(root, "package.json"),
         JSON.stringify(
           {
             ...pkg,
+            appid,
             dictpenTarget: target,
-            quickjs: { version: profile.quickjs, bigNum: profile.bigNum },
+            ...(framework === "falcon"
+              ? { quickjs: { version: profile.quickjs, bigNum: profile.bigNum } }
+              : {}),
           },
           null,
           2,
         ),
       );
-      await writeFile(join(root, "dictpen-lib.json"), JSON.stringify(config, null, 2));
-      await bindFeatureEntries(sdkRoot, root, config.features, profile.jsTarget ?? target);
+      await writeFile(
+        join(root, "dictpen-lib.json"),
+        JSON.stringify({ ...config, features }, null, 2),
+      );
+      const jsEntries = await stageSDK(root, features, jsTarget, profile.requiredJsOverrides);
+      if (framework === "falcon" && !profile.toolchain)
+        await bindFeatureEntries(sdkRoot, root, features, jsTarget, jsEntries);
       // Source resolution can walk to project/node_modules even on filesystems without links.
       const theme = join(project, "node_modules/falcon-ui");
       try {
@@ -219,11 +355,16 @@ export async function buildProject(
           await writeFile(join(root, "libs", name), verifiedBytes);
         }
       }
-      const context = { project, root, target, profile, falcon, adapter };
+      const context = { project, root, target, profile, falcon, adapter, jsEntries };
       const contextPath = join(root, "build-context.json");
       await writeFile(contextPath, JSON.stringify(context));
-      console.log(`Building ${target} (${profile.arch}, QuickJS ${profile.quickjs})`);
-      const worker = fileURLToPath(new URL("./falcon-build.js", import.meta.url));
+      console.log(`Building ${target} (${framework}, ${profile.arch})`);
+      const worker = fileURLToPath(
+        new URL(
+          framework === "falcon" ? "./falcon-build.js" : "./openfalcon-build.js",
+          import.meta.url,
+        ),
+      );
       const result = spawnSync(node, [worker, contextPath], {
         cwd: root,
         stdio: "inherit",
@@ -231,7 +372,7 @@ export async function buildProject(
       });
       if (result.error || result.status !== 0)
         throw new Error(
-          `Falcon build failed for ${target}${result.error ? ": " + result.error.message : ""}.`,
+          `${framework} build failed for ${target}${result.error ? ": " + result.error.message : ""}.`,
         );
       const directory = join(project, "dist/device", target);
       const destination = join(directory, name);
@@ -241,9 +382,19 @@ export async function buildProject(
         arch: profile.arch,
         quickjs: profile.quickjs,
         bigNum: profile.bigNum,
-        jsTarget: profile.jsTarget ?? target,
+        framework,
+        features,
+        jsTarget,
+        jsEntries,
+        inputsSha256,
+        sourceRevision: sourceRevision.status === 0 ? sourceRevision.stdout.trim() : null,
+        sourceDirty: sourceState.status === 0 ? sourceState.stdout.trim().length > 0 : null,
+        ...(framework === "openfalcon"
+          ? { openSource: profile.openSource, bytecode: profile.openSource ? "source" : "bc5" }
+          : {}),
+        nativeTarget: profile.nativeTarget,
         nativeAbi: native.length ? profile.nativeAbi : null,
-        appid: pkg.appid,
+        appid,
         version: pkg.version,
         sha256: createHash("sha256").update(data).digest("hex"),
         tools: JSON.parse(await readFile(join(root, "build-tools.json"), "utf8")),
@@ -257,7 +408,7 @@ export async function buildProject(
       failures.push(`${target}: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       if (root)
-        await rm(root, { recursive: true, force: true }).catch((error) =>
+        await rm(root, { recursive: true, force: true, maxRetries: 3 }).catch((error) =>
           console.warn(`Build cleanup: ${error.message}`),
         );
     }

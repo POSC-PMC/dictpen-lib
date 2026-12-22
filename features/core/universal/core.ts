@@ -281,6 +281,31 @@ function createKV(storage, positional) {
   };
 }
 
+export function createPenSDK(options = {}) {
+  const core = createCore(options);
+  const modules = Object.create(null);
+  for (const key of Object.keys(options.modules || {})) {
+    const domain = options.modules[key];
+    if (
+      ["media", "network", "data"].indexOf(key) < 0 ||
+      !domain ||
+      typeof domain.supports !== "function"
+    ) {
+      throw new SDKError("EINVAL", "Unknown or incomplete SDK domain");
+    }
+    modules[key] = domain;
+  }
+  return Object.assign({}, core, modules, {
+    supports(name) {
+      if (typeof name !== "string") return false;
+      const dot = name.indexOf("."),
+        domain = modules[name.slice(0, dot)];
+      if (dot > 0 && domain) return domain.supports(name.slice(dot + 1)) === true;
+      return core.supports(name);
+    },
+  });
+}
+
 export function createCore(options = {}) {
   const { falcon, native, legacy } = options;
   const positional = Object.prototype.hasOwnProperty.call(options, "storageModule");

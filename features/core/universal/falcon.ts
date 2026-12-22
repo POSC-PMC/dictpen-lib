@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { createPenSDK } from "./index.js";
+import { createPenSDK } from "./core.js";
 import { SDKError } from "./errors.js";
 import { createData } from "../../storage/universal/data.js";
 import { createFalconStorage } from "../../storage/universal/falcon-storage.js";

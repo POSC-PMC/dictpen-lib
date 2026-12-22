@@ -1,0 +1,13 @@
+{
+  "appName": "Shared Counter",
+  "appid": "8000000000000953",
+  "version": "1.0.0",
+  "openfalcon": {
+    "runtime": "quickjs",
+    "entry": "of_app/app.js",
+    "minApiLevel": 1,
+    "designHeight": 240,
+    "openSource": false,
+    "permissions": []
+  }
+}

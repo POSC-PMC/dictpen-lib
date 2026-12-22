@@ -471,3 +471,138 @@ test("factory rejects missing injections and invalid viewport sizes without cons
   }
   assert.equal(h.BasePage, undefined);
 });
+
+for (const missing of [null, undefined]) {
+  test(`callback host returning ${missing} retains another page's listener`, () => {
+    const h = host(),
+      { on, off } = h.falcon;
+    h.falcon.on = (...args) => {
+      on(...args);
+      return missing;
+    };
+    h.falcon.off = (name, listener) => {
+      if (listener == null) h.falcon.eventMap[name] = [];
+      else off(name, listener);
+    };
+    const { page } = launch(h),
+      other = new h.BasePage(),
+      seen = [];
+    page.on("change", () => seen.push("first"));
+    other.on("change", () => seen.push("second"));
+    page.onUnload();
+    h.falcon.trigger("change");
+    assert.deepEqual(seen, ["second"]);
+    assert.equal(h.falcon.eventMap.change.length, 1);
+    other.onUnload();
+    assert.equal(h.falcon.eventMap.change.length, 0);
+  });
+}
+
+test("sleep rejects on unload even when host cancellation fails, without retaining late continuations", async () => {
+  const h = host(),
+    { page } = launch(h);
+  const waiting = page.sleep(30),
+    rejected = assert.rejects(waiting, hasCode("ECLOSED"));
+  const stale = [...h.timeouts.values()][0].callback,
+    clear = h.runtime.clearTimeout;
+  h.runtime.clearTimeout = function (token) {
+    clear.call(this, token);
+    throw Error("host cleanup failed");
+  };
+  page.onUnload();
+  stale();
+  page.release();
+  await rejected;
+  assert.equal(h.timeouts.size, 0);
+  await assert.rejects(page.sleep(1), hasCode("ECLOSED"));
+});
+
+test("sleep rejects invalid or unavailable timers and handles synchronous completion", async () => {
+  const h = host(),
+    { page } = launch(h);
+  await assert.rejects(page.sleep(-1), hasCode("EINVAL"));
+  h.runtime.setTimeout = function (callback) {
+    callback();
+    return 99;
+  };
+  await page.sleep(0);
+  assert.equal(h.calls.filter((row) => row[0] === "clear.timeout" && row[1] === 99).length, 1);
+  delete h.runtime.setTimeout;
+  await assert.rejects(page.sleep(1), hasCode("ENOTSUP"));
+  page.release();
+});
+
+test("page animation frames own exact host tokens and ignore cancelled or unloaded delivery", () => {
+  const h = host(),
+    frames = new Map(),
+    cancelled = [],
+    received = [];
+  let next = 0;
+  h.runtime.requestAnimationFrame = function (callback) {
+    assert.equal(this, h.runtime);
+    const token = next++;
+    frames.set(token, callback);
+    return token;
+  };
+  h.runtime.cancelAnimationFrame = function (token) {
+    assert.equal(this, h.runtime);
+    cancelled.push(token);
+    frames.delete(token);
+  };
+  const { page } = launch(h),
+    other = new h.BasePage();
+  const completed = page.requestAnimationFrame((value) => received.push(value));
+  const fire = frames.get(completed);
+  frames.delete(completed);
+  fire(12);
+  page.cancelAnimationFrame(completed);
+  const stopped = page.requestAnimationFrame(() => received.push("cancelled")),
+    stale = frames.get(stopped);
+  page.cancelAnimationFrame(stopped);
+  page.cancelAnimationFrame(stopped);
+  stale(13);
+  const own = page.requestAnimationFrame(() => received.push("unloaded")),
+    late = frames.get(own);
+  const foreign = other.requestAnimationFrame((value) => received.push("other:" + value));
+  page.onUnload();
+  late(14);
+  assert.deepEqual(cancelled, [stopped, own]);
+  assert.equal(frames.has(foreign), true);
+  frames.get(foreign)(15);
+  other.release();
+  assert.deepEqual(received, [12, "other:15"]);
+  assert.throws(() => page.requestAnimationFrame(() => {}), hasCode("ECLOSED"));
+});
+
+test("animation frames use an injected window host and cancel tokens returned after synchronous unload", () => {
+  const h = host(),
+    cancelled = [];
+  delete h.runtime.requestAnimationFrame;
+  delete h.runtime.cancelAnimationFrame;
+  h.runtime.window = {
+    requestAnimationFrame(callback) {
+      assert.equal(this, h.runtime.window);
+      callback(42);
+      return 0;
+    },
+    cancelAnimationFrame(token) {
+      assert.equal(this, h.runtime.window);
+      cancelled.push(token);
+    },
+  };
+  const { page } = launch(h);
+  assert.equal(
+    page.requestAnimationFrame((timestamp) => {
+      assert.equal(timestamp, 42);
+      page.onUnload();
+    }),
+    0,
+  );
+  assert.deepEqual(cancelled, [0]);
+  const second = host();
+  delete second.runtime.cancelAnimationFrame;
+  const other = launch(second).page;
+  assert.throws(() => other.requestAnimationFrame(() => {}), hasCode("ENOTSUP"));
+  assert.throws(() => other.requestAnimationFrame(null), hasCode("EINVAL"));
+  other.release();
+});

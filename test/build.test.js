@@ -17,7 +17,7 @@ const workerNode = process.env.PENSDK_NODE18 ?? process.execPath;
 async function fixture(t) {
   await mkdir(resolve("build/tests"), { recursive: true });
   const base = await mkdtemp(resolve("build/tests/app with spaces-"));
-  t.after(() => rm(base, { recursive: true, force: true }));
+  t.after(() => rm(base, { recursive: true, force: true, maxRetries: 3 }));
   const project = join(base, "project");
   const falcon = join(base, "falcon");
   await mkdir(join(project, "src"), { recursive: true });
@@ -38,7 +38,7 @@ async function fixture(t) {
   await writeFile(
     join(project, "dictpen-lib.json"),
     JSON.stringify({
-      features: ["core", "pm"],
+      features: ["core", "pm", "openfalcon"],
       build: {
         targets: {
           arm: { arch: "arm", quickjs: "20200705", bigNum: false },
@@ -213,12 +213,46 @@ test("native selection never invokes compilation or adds libraries by default", 
   await assert.rejects(readdir(join(project, "build")), { code: "ENOENT" });
 });
 
+test("target-specific native dependencies cannot bypass receipt verification or block JS peers", async (t) => {
+  const { project, run } = await fixture(t);
+  const config = JSON.parse(await readFile(join(project, "dictpen-lib.json"), "utf8"));
+  config.build.nativeMode = "package";
+  config.build.nativeRoot = "prebuilt";
+  Object.assign(config.build.targets.arm, {
+    extraFeatures: ["helloworld"],
+    nativeTarget: "cvi",
+    nativeAbi: "armhf-glibc",
+  });
+  const binary = join(project, "prebuilt/cvi/libjsapi_dictpenlib_helloworld.so");
+  await mkdir(join(project, "prebuilt/cvi"), { recursive: true });
+  await writeFile(binary, "unverified");
+  await writeFile(
+    binary + ".json",
+    JSON.stringify({ ...config.build.targets.arm, sha256: "mismatch" }),
+  );
+  await writeFile(join(project, "dictpen-lib.json"), JSON.stringify(config));
+  const result = run("--all");
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /arm: Native ABI\/config\/hash receipt mismatch/);
+  assert.deepEqual(await readdir(join(project, "dist/device")), ["arm64"]);
+  const report = JSON.parse(
+    await readFile(join(project, "dist/device/arm64/8000000000000996.1_0_0.amr.json"), "utf8"),
+  );
+  assert.equal(report.nativeAbi, null);
+  assert.deepEqual(report.features, config.features);
+});
+
 test("configured JS target enters the compiler staging and never rewrites consumer aliases", async (t) => {
   const { project, falcon, run } = await fixture(t);
   const config = JSON.parse(await readFile(join(project, "dictpen-lib.json"), "utf8"));
   config.build.targets.arm64.jsTarget = "x7p";
-  const original = JSON.stringify({ pages: { index: "app.js" } });
+  const original = JSON.stringify({ pages: { index: "app.js" }, options: { alias: { app: "./app.js" } } });
   await writeFile(join(project, "src/app.json"), original);
+  const infoPath = join(falcon, "src/libs/appinfo.js");
+  await writeFile(infoPath, (await readFile(infoPath, "utf8")) + `
+    const meta = require(require('path').resolve('src/app.json'));
+    exports.getAppMeta = () => meta;
+  `);
   await writeFile(join(project, "dictpen-lib.json"), JSON.stringify(config));
   for (const name of ["rollup.config.js", "rollup.config.service.js"])
     await writeFile(
@@ -229,7 +263,33 @@ test("configured JS target enters the compiler staging and never rewrites consum
     join(falcon, "src/steps/build.js"),
     `module.exports=async()=>{const f=require('fs'),p=require('path'),i=require('../libs/appinfo');const a=JSON.parse(f.readFileSync(p.join(process.cwd(),'src/app.json'))).options.alias;if(!a['dictpen-lib/core'].endsWith('/core/x7p/index.js'))throw Error('target override ignored');if(!a['dictpen-lib/pm'].endsWith('/pm/universal/index.js'))throw Error('universal fallback ignored');for(const name of ['rollup.config.js','rollup.config.service.js']){const c=await require('../libs/'+name)({});if(c.input.plugins[0].resolveId('dictpen-lib/core')!==a['dictpen-lib/core'])throw Error('earlier resolver bypassed target');}if(f.existsSync(p.join(process.cwd(),'libs')))throw Error('pure JS acquired native deps');f.writeFileSync(p.join(i.getFalconBuildDir(),'app.js'),'compiled')}`,
   );
+  const step = join(falcon, "src/steps/build.js");
+  await writeFile(step, (await readFile(step, "utf8")) + `;
+    const build = module.exports;
+    module.exports = async () => {
+      await build();
+      const meta = JSON.parse(JSON.stringify(require('../libs/appinfo').getAppMeta()));
+      if (meta.options.alias.app !== './app.js' || meta.options.alias['dictpen-lib/core'])
+        throw Error('Legacy metadata contains staging paths or lost application aliases');
+    };
+  `);
   const result = run("--target", "arm64");
   assert.equal(result.status, 0, result.stderr);
   assert.equal(await readFile(join(project, "src/app.json"), "utf8"), original);
+});
+
+test("legacy aliases cannot bypass a required device entry", async (t) => {
+  const { project, falcon, run } = await fixture(t);
+  for (const name of ["rollup.config.js", "rollup.config.service.js"])
+    await writeFile(join(falcon, "src/libs", name), "module.exports=()=>({input:{plugins:[]}})");
+  const path = join(project, "dictpen-lib.json");
+  const config = JSON.parse(await readFile(path, "utf8"));
+  Object.assign(config.build.targets.arm64, { jsTarget: "x7p", requiredJsOverrides: ["core"] });
+  await writeFile(path, JSON.stringify(config));
+  await writeFile(join(project, "src/app.json"), JSON.stringify({
+    pages: { index: "app.js" }, options: { alias: { "dictpen-lib/core": "./legacy.js" } },
+  }));
+  const result = run("--target", "arm64");
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Required SDK alias mismatch/);
 });

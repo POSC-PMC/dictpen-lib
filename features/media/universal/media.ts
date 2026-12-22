@@ -107,7 +107,12 @@ function editResult(args, id) {
     }
     if (typeof v !== "object" || Array.isArray(v)) return;
     if (typeof v.uuid === "string" && v.uuid) ids.push(v.uuid);
-    if (v.editCanceled === true || v.canceled === true || v.cancel === true) {
+    if (
+      v.editConfirmed === false ||
+      v.editCanceled === true ||
+      v.canceled === true ||
+      v.cancel === true
+    ) {
       answer = { status: "cancelled" };
       return;
     }
@@ -477,6 +482,10 @@ export function createMedia(options = {}) {
     const g = b.global,
       removers = [];
     let timer,
+      dispatchTimer,
+      pending = false,
+      completion,
+      closeError,
       started = false,
       opening = true,
       done = false,
@@ -489,40 +498,66 @@ export function createMedia(options = {}) {
       reject = j;
     });
     result.catch(noop);
-    function finish(value, e, closeNative) {
-      if (done) return;
+    let released, releaseFailed;
+    const cleanup = new Promise((r, j) => {
+      released = r;
+      releaseFailed = j;
+    });
+    cleanup.catch(noop);
+    function release() {
+      // A synchronous dispose can happen before startTextEdit returns.
+      if (opening || !completion) return;
+      const { value, e } = completion;
+      completion = undefined;
+      if (started) {
+        started = false;
+        try {
+          g.closeTextEdit();
+        } catch (err) {
+          closeError = backend(err);
+        }
+      }
+      // An uncertain native close must not release the system-wide lease.
+      if (!closeError) imeBusy = false;
+      resources.delete(destroy);
+      if (closeError) releaseFailed(closeError);
+      else released();
+      if (closeError || e) reject(closeError || e);
+      else resolve(value);
+    }
+    function finish(value, e) {
+      if (done) return cleanup;
       done = true;
+      pending = false;
+      id = undefined;
       queued.length = 0;
       clearTimeout(timer);
-      resources.delete(destroy);
+      clearTimeout(dispatchTimer);
       try {
         drain(removers);
       } catch (err) {
         e = err;
       }
-      if (closeNative && started) {
-        try {
-          g.closeTextEdit();
-        } catch (err) {
-          e = backend(err);
-        }
-      }
-      imeBusy = false;
-      if (e) reject(e);
-      else resolve(value);
+      completion = { value, e };
+      release();
+      return cleanup;
     }
-    const destroy = () => finish(undefined, error("ECLOSED", "Keyboard session destroyed"), true);
+    const destroy = () => finish(undefined, error("ECLOSED", "Keyboard session destroyed"));
     const onResult = (...args) => {
-      if (done) return;
+      if (done || pending) return;
       if (opening) {
         if (queued.length < 8) queued.push(args);
         return;
       }
       const value = editResult(args, id);
       if (!value) return;
-      if (value.status === "confirmed" && value.text.length > maxLength)
-        finish(undefined, error("ENOSPC", "Keyboard result exceeds limit"), true);
-      else finish(value, null, false);
+      pending = true;
+      const e =
+        value.status === "confirmed" && value.text.length > maxLength
+          ? error("ENOSPC", "Keyboard result exceeds limit")
+          : null;
+      // Leave the native signal stack before closing and dispatching the result.
+      dispatchTimer = setTimeout(() => finish(value, e), 0);
     };
     resources.add(destroy);
     try {
@@ -552,18 +587,29 @@ export function createMedia(options = {}) {
       );
       integrity(id === undefined || id === null || typeof id === "string");
       opening = false;
-      if (!done)
+      if (done) release();
+      else
         timer = setTimeout(
-          () => finish(undefined, error("ETIMEDOUT", "Keyboard session timed out"), true),
+          () => finish(undefined, error("ETIMEDOUT", "Keyboard session timed out")),
           timeoutMs,
         );
       for (const args of queued.splice(0)) onResult(...args);
     } catch (e) {
       const err = backend(e);
-      finish(undefined, err, true);
-      throw err;
+      opening = false;
+      finish(undefined, err);
+      release();
+      throw closeError || err;
     }
-    return { result, close: () => finish({ status: "cancelled" }, null, true), destroy };
+    return {
+      result,
+      close: () => {
+        finish({ status: "cancelled" });
+      },
+      destroy: () => {
+        destroy();
+      },
+    };
   }
   return {
     supports,

@@ -75,17 +75,19 @@ export function createFalconApp(options) {
   prepareRuntime(runtime);
 
   const resources = new WeakMap();
-  function timer(page, repeating, callback, ms, args) {
-    const { scope, timeouts, intervals } = resources.get(page);
+  function timer(page, repeating, callback, ms, args, animation = false) {
+    const { scope, timeouts, intervals, frames } = resources.get(page);
     open(scope);
     check(
-      typeof callback === "function" && Number.isInteger(ms) && ms >= 0 && ms <= 2147483647,
+      typeof callback === "function" &&
+        (animation || (Number.isInteger(ms) && ms >= 0 && ms <= 2147483647)),
       "Invalid page timer",
     );
-    const timers = repeating ? intervals : timeouts;
-    const set = repeating ? "setInterval" : "setTimeout",
-      clear = repeating ? "clearInterval" : "clearTimeout";
-    if (typeof runtime[set] !== "function" || typeof runtime[clear] !== "function")
+    const timers = animation ? frames : repeating ? intervals : timeouts;
+    const set = animation ? "requestAnimationFrame" : repeating ? "setInterval" : "setTimeout",
+      clear = animation ? "cancelAnimationFrame" : repeating ? "clearInterval" : "clearTimeout";
+    const host = animation && typeof runtime[set] !== "function" ? runtime.window : runtime;
+    if (!host || typeof host[set] !== "function" || typeof host[clear] !== "function")
       throw new SDKError("ENOTSUP", "Runtime timers unavailable");
     let token,
       ready = false,
@@ -97,23 +99,21 @@ export function createFalconApp(options) {
       if (!ready) return;
       ready = false;
       timers.delete(token);
-      invoke(runtime, clear, [token]);
+      invoke(host, clear, [token]);
     }
     forget = scope.own(stop);
     try {
-      token = invoke(runtime, set, [
-        () => {
-          if (!active || scope.closed) return;
-          if (!repeating) {
-            active = false;
-            ready = false;
-            forget();
-            timers.delete(token);
-          }
-          callback(...args);
-        },
-        ms,
-      ]);
+      const fire = (...values) => {
+        if (!active || scope.closed) return;
+        if (!repeating) {
+          active = false;
+          ready = false;
+          forget();
+          timers.delete(token);
+        }
+        callback(...(animation ? values : args));
+      };
+      token = invoke(host, set, animation ? [fire] : [fire, ms]);
       ready = true;
     } catch (error) {
       active = false;
@@ -131,7 +131,13 @@ export function createFalconApp(options) {
       super(...args);
       const scope = createPageScope();
       Object.defineProperty(this, "pageScope", { value: scope, enumerable: true });
-      resources.set(this, { scope, events: new Set(), timeouts: new Map(), intervals: new Map() });
+      resources.set(this, {
+        scope,
+        events: new Set(),
+        timeouts: new Map(),
+        intervals: new Map(),
+        frames: new Map(),
+      });
     }
 
     on(name, callback) {
@@ -164,7 +170,8 @@ export function createFalconApp(options) {
         events.delete(record);
         if (!ready) return;
         ready = false;
-        invoke(falcon, "off", [name, token]);
+        // Some callback hosts remove every listener for a nullish token; zero is valid.
+        invoke(falcon, "off", [name, token ?? wrapped]);
       }
       forget = scope.own(stop);
       events.add(record);
@@ -212,6 +219,13 @@ export function createFalconApp(options) {
     }
     clearInterval(token) {
       const stop = resources.get(this).intervals.get(token);
+      if (stop) stop();
+    }
+    requestAnimationFrame(callback) {
+      return timer(this, false, callback, undefined, [], true);
+    }
+    cancelAnimationFrame(token) {
+      const stop = resources.get(this).frames.get(token);
       if (stop) stop();
     }
     sleep(ms) {

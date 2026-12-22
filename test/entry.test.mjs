@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createPenSDK } from "../dist/features/core/universal/index.js";
+import * as core from "../dist/features/core/universal/core.js";
+
+test("Falcon assembly shares the core factory without importing its public entry", () => {
+  assert.equal(core.createPenSDK, createPenSDK);
+});
 
 test("opt-in domains do not override core capabilities or claim unknown methods", () => {
   const data = { supports: (name) => name === "readFile" };
