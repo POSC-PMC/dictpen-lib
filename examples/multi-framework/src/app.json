@@ -1,0 +1,11 @@
+{
+  "pages": {
+    "index": "pages/index.vue"
+  },
+  "options": {
+    "style": {
+      "lessPaths": [],
+      "theme": "theme-dark"
+    }
+  }
+}

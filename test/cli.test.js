@@ -4,6 +4,8 @@ import { spawnSync } from "node:child_process";
 import { chmod, cp, mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { existsSync } from "node:fs";
+import { createRequire } from "node:module";
 
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), "dictpen-cli-"));
@@ -19,7 +21,11 @@ async function fixture(t) {
   await chmod(join(pkg, "dist", "cli", "index.js"), 0o755);
   await writeFile(join(pkg, "package.json"), '{"type":"module"}');
   await symlink(
-    resolve("node_modules"),
+    createRequire(import.meta.url)
+      .resolve.paths("commander")
+      .find(
+        (dir) => existsSync(join(dir, "commander")) && existsSync(join(dir, "@inquirer/prompts")),
+      ) ?? resolve("node_modules"),
     join(pkg, "node_modules"),
     process.platform === "win32" ? "junction" : "dir",
   );
@@ -109,12 +115,24 @@ test("configure refuses modules without valid published feature metadata", async
   assert.match(result.stderr, /metadata/);
 });
 
+test("host-only features cannot be configured, generated or built for device targets", async (t) => {
+  const { project, pkg, run } = await fixture(t);
+  await mkdir(join(pkg, "dist/features/hostTest"));
+  await mkdir(join(pkg, "features/hostTest"));
+  await writeFile(join(pkg, "features/hostTest/feature.json"), '{"native":false,"hostOnly":true}');
+  assert.match(run("configure", "--features", "hostTest").stderr, /host-only/i);
+  await writeFile(join(project, "dictpen-lib.json"), '{"features":["hostTest"]}');
+  await writeFile(join(project, "package.json"), "{}");
+  assert.match(run("generate").stderr, /host-only/i);
+  assert.match(run("build", ".", "--all").stderr, /host-only/i);
+});
+
 test("JavaScript-only generation needs no native build and configure preserves build settings", async (t) => {
   const { project, pkg, run } = await fixture(t);
   await mkdir(join(pkg, "dist/features/pm"));
   await mkdir(join(pkg, "features/pm"), { recursive: true });
   await writeFile(join(pkg, "features/pm/feature.json"), '{"native":false}');
-  for (const feature of ["buffer", "querystring"]) {
+  for (const feature of ["buffer", "querystring", "openfalcon"]) {
     await mkdir(join(pkg, "dist/features", feature), { recursive: true });
     await mkdir(join(pkg, "features", feature), { recursive: true });
     await writeFile(join(pkg, "features", feature, "feature.json"), '{"native":false}');
@@ -123,10 +141,10 @@ test("JavaScript-only generation needs no native build and configure preserves b
   const build = { targets: { arm: { arch: "arm", quickjs: "20200705", bigNum: false } } };
   await writeFile(
     join(project, "dictpen-lib.json"),
-    JSON.stringify({ features: ["pm", "buffer", "querystring"], build }),
+    JSON.stringify({ features: ["pm", "buffer", "querystring", "openfalcon"], build }),
   );
   assert.equal(run("generate").status, 0);
-  assert.equal(run("configure", "--features", "pm").status, 0);
+  assert.equal(run("configure", "--features", "pm,openfalcon").status, 0);
   assert.deepEqual(
     JSON.parse(await readFile(join(project, "dictpen-lib.json"), "utf8")).build,
     build,

@@ -5,7 +5,7 @@ import { copyFile, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promi
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildProject } from "./build.js";
-import { readFeature } from "./features.js";
+import { deviceFeature, readFeature } from "./features.js";
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const configPath = resolve("dictpen-lib.json");
@@ -83,15 +83,20 @@ program
         options.features === "" ? [] : options.features.split(",").map((name) => name.trim());
     } else {
       const selected = existing.features;
+      const choices = [];
+      for (const name of available) {
+        if (!(await readFeature(packageRoot, name)).hostOnly)
+          choices.push({ name, value: name, checked: selected.includes(name) });
+      }
       features = await checkbox({
         message: "Select features",
-        choices: available.map((name) => ({ name, value: name, checked: selected.includes(name) })),
+        choices,
       });
     }
     const invalid = features.find((name) => !available.includes(name));
     if (invalid !== undefined) throw new Error(`Unavailable feature: ${invalid}`);
     if (new Set(features).size !== features.length) throw new Error("Duplicate feature selection.");
-    for (const feature of features) await readFeature(packageRoot, feature);
+    for (const feature of features) await deviceFeature(packageRoot, feature);
     await writeFile(configPath, `${JSON.stringify({ ...existing, features }, null, 2)}\n`);
     console.log("Configuration saved to dictpen-lib.json.");
   });
@@ -107,7 +112,7 @@ program
     if (invalid !== undefined) throw new Error(`Unavailable feature: ${invalid}`);
     const nativeFeatures: string[] = [];
     for (const feature of features)
-      if ((await readFeature(packageRoot, feature)).native) nativeFeatures.push(feature);
+      if ((await deviceFeature(packageRoot, feature)).native) nativeFeatures.push(feature);
     const targets = nativeFeatures.length ? await directories(nativeRoot) : [];
     if (nativeFeatures.length && !targets.length)
       throw new Error("No native targets found; build the native libraries first.");
@@ -150,7 +155,7 @@ program
 
 program
   .command("build [project]")
-  .description("Compile and package a Falcon application per configured target")
+  .description("Compile and package a Falcon or OpenFalcon application per configured target")
   .option("--target <target>", "build one configured target")
   .option("--all", "build all configured targets")
   .option("--appid <appid>", "override only the staged application identity")

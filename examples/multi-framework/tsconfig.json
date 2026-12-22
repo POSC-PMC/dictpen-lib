@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "allowJs": true,
+    "checkJs": false,
+    "resolveJsonModule": true,
+    "outDir": ".falcon_"
+  },
+  "include": ["src/**/*.js", "src/**/*.vue"],
+  "exclude": ["build", "dist", "node_modules"]
+}

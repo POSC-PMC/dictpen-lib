@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createMedia } from "../dist/features/media/universal/media.js";
 import { SDKError } from "../dist/features/core/universal/errors.js";
 
@@ -196,7 +197,7 @@ test("keyboard: config JSON; both event routes, UUID correlation, one result, em
   global.send(id, { data: { text: "new" } });
   assert.deepEqual(await s2.result, { status: "confirmed", text: "new" });
   await media.dispose();
-  assert.equal(global.closed, 0);
+  assert.equal(global.closed, 2);
 });
 
 test("keyboard: synchronous callback while opening, cancel without text, timeout, destroy and teardown", async () => {
@@ -217,7 +218,7 @@ test("keyboard: synchronous callback while opening, cancel without text, timeout
   const d = m.keyboard.open({}, gesture);
   await m.dispose();
   await assert.rejects(d.result, code("ECLOSED"));
-  assert.equal(global.closed, 3);
+  assert.equal(global.closed, 4);
   assert.equal(global.handlers.size, 0);
 });
 
@@ -581,4 +582,220 @@ test("errors redact backend details and refuse malformed data rather than invent
   await assert.rejects(v.close(), code("EIO"));
   await assert.rejects(uncertain.video.open("/app/item.mp4", rect), code("EBUSY"));
   await uncertain.dispose();
+});
+
+test("keyboard: explicit cancellation wins over draft text and conflicting confirmation; legacy results still work", async () => {
+  const id = "a".repeat(32),
+    global = editor(),
+    media = createMedia({ bindings: { global } });
+  const cancelled = { status: "cancelled" },
+    confirmed = { status: "confirmed", text: "new" };
+  for (const [payload, expected] of [
+    [JSON.stringify({ editConfirmed: false, text: "draft" }), cancelled],
+    [{ data: { editConfirmed: false } }, cancelled],
+    [{ editConfirmed: false, editCanceled: false, contents: "draft" }, cancelled],
+    [{ editConfirmed: true, editCanceled: true, text: "draft" }, cancelled],
+    [{ editConfirmed: true, text: "new" }, confirmed],
+    [{ contents: "new" }, confirmed],
+    ["new", confirmed],
+  ]) {
+    const session = media.keyboard.open({ initialText: "old" }, gesture);
+    global.send("b".repeat(32), { editConfirmed: false });
+    global.send(id, payload);
+    global.send(id, "late");
+    assert.deepEqual(await session.result, expected, JSON.stringify(payload));
+  }
+  await media.dispose();
+});
+
+test("keyboard: completion closes outside both signal stacks, detaches both routes and ignores reentrant results", async () => {
+  const events = [],
+    listeners = new Set(),
+    global = editor();
+  let inSignal = false,
+    signal,
+    event;
+  const falcon = {
+    on(_, fn) {
+      listeners.add(fn);
+    },
+    off(_, fn) {
+      assert.ok(listeners.delete(fn));
+    },
+  };
+  const media = createMedia({ falcon, bindings: { global } });
+  const other = createMedia({ bindings: { global: editor() } });
+  global.closeTextEdit = () => {
+    events.push({ type: "close", inSignal, listeners: global.handlers.size + listeners.size });
+    ++global.closed;
+    // The native close itself can synchronously emit on either captured route.
+    signal("reentrant global");
+    event({ data: "reentrant falcon" });
+    assert.throws(() => other.keyboard.open({}, gesture), code("EBUSY"));
+  };
+  const session = media.keyboard.open({}, gesture);
+  signal = [...global.handlers][0];
+  event = [...listeners][0];
+  const delivered = session.result.then((value) => {
+    events.push({ type: "result" });
+    return value;
+  });
+  inSignal = true;
+  try {
+    signal({ contents: "first" });
+    event({ data: "duplicate" });
+    signal({ editCanceled: true });
+  } finally {
+    inSignal = false;
+  }
+  assert.deepEqual(events, []);
+  assert.equal(global.closed, 0);
+  assert.throws(() => other.keyboard.open({}, gesture), code("EBUSY"));
+  // A microtask is still too early: native completion must use a 0ms timer.
+  await Promise.resolve();
+  assert.deepEqual(events, []);
+  assert.deepEqual(await delivered, { status: "confirmed", text: "first" });
+  assert.deepEqual(events, [{ type: "close", inSignal: false, listeners: 0 }, { type: "result" }]);
+  session.close();
+  session.destroy();
+  await media.dispose();
+  assert.equal(global.closed, 1);
+  const next = other.keyboard.open({}, gesture);
+  next.close();
+  await next.result;
+  await other.dispose();
+});
+
+test("keyboard: dispose, timeout, close and destroy preempt queued completion and clear both timers", async (t) => {
+  let nextTimer = 0;
+  const timers = new Map();
+  t.mock.method(globalThis, "setTimeout", (fn, ms) => {
+    const id = ++nextTimer;
+    timers.set(id, { fn, ms });
+    return id;
+  });
+  t.mock.method(globalThis, "clearTimeout", (id) => {
+    timers.delete(id);
+  });
+  for (const mode of ["dispose", "timeout", "close", "destroy"]) {
+    const global = editor(),
+      media = createMedia({ bindings: { global } }),
+      session = media.keyboard.open({ timeoutMs: 50 }, gesture);
+    const expiry = [...timers.values()].find((timer) => timer.ms === 50);
+    global.send("discarded");
+    const dispatch = [...timers.values()].find((timer) => timer.ms === 0);
+    assert.ok(expiry);
+    assert.ok(dispatch);
+    assert.equal(timers.size, 2);
+    if (mode === "dispose") await media.dispose();
+    else if (mode === "timeout") expiry.fn();
+    else session[mode]();
+    if (mode === "close") assert.deepEqual(await session.result, { status: "cancelled" });
+    else await assert.rejects(session.result, code(mode === "timeout" ? "ETIMEDOUT" : "ECLOSED"));
+    assert.equal(timers.size, 0);
+    assert.equal(global.closed, 1);
+    assert.equal(global.handlers.size, 0);
+    dispatch.fn();
+    expiry.fn();
+    session.close();
+    session.destroy();
+    await media.dispose();
+    assert.equal(global.closed, 1);
+    assert.equal(timers.size, 0);
+  }
+});
+
+test("keyboard: synchronous dispose while opening waits for start to return, then closes once", async () => {
+  const events = [];
+  let media, disposed;
+  const global = editor(function () {
+    events.push("start");
+    this.send({ contents: "discarded" });
+    disposed = media.dispose();
+    assert.equal(this.closed, 0);
+    assert.equal(this.handlers.size, 0);
+    events.push("return");
+    return "a".repeat(32);
+  });
+  global.closeTextEdit = () => {
+    events.push("close");
+    ++global.closed;
+  };
+  media = createMedia({ bindings: { global } });
+  const session = media.keyboard.open({}, gesture);
+  await assert.rejects(session.result, code("ECLOSED"));
+  await disposed;
+  session.close();
+  session.destroy();
+  await media.dispose();
+  assert.deepEqual(events, ["start", "return", "close"]);
+  assert.equal(global.closed, 1);
+  const other = createMedia({ bindings: { global: editor() } }),
+    next = other.keyboard.open({}, gesture);
+  next.close();
+  await next.result;
+  await other.dispose();
+});
+
+test("keyboard: over-limit completion is deferred, closed and rejected", async () => {
+  const global = editor(),
+    media = createMedia({ bindings: { global } }),
+    session = media.keyboard.open({ maxLength: 1 }, gesture);
+  global.send({ contents: "long" });
+  assert.equal(global.closed, 0);
+  await assert.rejects(session.result, code("ENOSPC"));
+  assert.equal(global.closed, 1);
+  assert.equal(global.handlers.size, 0);
+  await media.dispose();
+});
+
+test("keyboard: native close failures reject accurately and keep the system-wide lease (isolated processes)", () => {
+  const script = `
+    import assert from 'node:assert/strict'
+    const { createMedia }=await import(process.argv[1])
+    const { SDKError }=await import(process.argv[2])
+    const mode=process.argv[3], gesture={userGesture:true}, handlers=new Set(), listeners=new Set()
+    const code=value=>e=>e instanceof SDKError && e.code===value
+    let closes=0, stale
+    const global={
+      startTextEdit(){return 'a'.repeat(32)},
+      closeTextEdit(){
+        ++closes; assert.equal(handlers.size+listeners.size,0); stale({contents:'reentrant'})
+        if(mode==='close')throw new SDKError('EACCES','private native details')
+        throw Error('private native details')
+      },
+      textEditFinished:{on:fn=>handlers.add(fn),off:fn=>handlers.delete(fn)}
+    }
+    const falcon={on:(_,fn)=>listeners.add(fn),off:(_,fn)=>listeners.delete(fn)}
+    const media=createMedia({falcon,bindings:{global}}), session=media.keyboard.open({timeoutMs:10},gesture)
+    stale=[...handlers][0]
+    if(mode==='completion')stale({contents:'must not resolve'})
+    else if(mode==='dispose')await assert.rejects(media.dispose(),code('EIO'))
+    else if(mode!=='timeout')session[mode]()
+    const expected=mode==='close'?'EACCES':'EIO'
+    await assert.rejects(session.result,e=>code(expected)(e)&&!e.message.includes('private'))
+    assert.equal(closes,1); assert.equal(handlers.size+listeners.size,0)
+    session.close(); session.destroy(); stale({contents:'late'}); assert.equal(closes,1)
+    if(mode!=='dispose')await media.dispose()
+    for(const bindings of [{global},{global:{...global}}]) {
+      const other=createMedia({bindings})
+      assert.throws(()=>other.keyboard.open({},gesture),code('EBUSY')); await other.dispose()
+    }
+  `;
+  for (const mode of ["completion", "close", "destroy", "dispose", "timeout"]) {
+    const child = spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        script,
+        new URL("../dist/features/media/universal/media.js", import.meta.url).href,
+        new URL("../dist/features/core/universal/errors.js", import.meta.url).href,
+        mode,
+      ],
+      { encoding: "utf8", timeout: 5000 },
+    );
+    assert.ifError(child.error);
+    assert.equal(child.status, 0, `${mode}: ${child.stderr}`);
+  }
 });

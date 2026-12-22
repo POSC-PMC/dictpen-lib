@@ -3,6 +3,7 @@ SOURCES ?= $(shell find features/$(FEATURE)/native -name '*.cpp' 2>/dev/null | s
 SDK_INCLUDE ?= third_party/iot_miniapp_sdk/include
 SDK_SOURCE_DIR ?= third_party/iot_miniapp_sdk/src/jqutil_v2
 SDK_SOURCES ?= $(sort $(wildcard $(SDK_SOURCE_DIR)/*.cpp))
+FEATURE_STD ?= c++14
 -include features/$(FEATURE)/native/feature.mk
 
 include make/targets.mk
@@ -26,7 +27,7 @@ check:
 
 $(BUILD_DIR)/feature/%.o: features/$(FEATURE)/native/%.cpp | check
 	@mkdir -p $(dir $@)
-	$(CROSS_CXX) $(CPPFLAGS) -DDICTPEN_TARGET=$(TARGET) -I$(SDK_INCLUDE) $(CXXFLAGS) -std=c++14 -fPIC -Wall -Wextra -MMD -MP -c $< -o $@
+	$(CROSS_CXX) $(CPPFLAGS) -DDICTPEN_TARGET=$(TARGET) -I$(SDK_INCLUDE) $(CXXFLAGS) -std=$(FEATURE_STD) -fPIC -Wall -Wextra -MMD -MP -c $< -o $@
 
 $(BUILD_DIR)/sdk/%.o: $(SDK_SOURCE_DIR)/%.cpp | check
 	@mkdir -p $(dir $@)

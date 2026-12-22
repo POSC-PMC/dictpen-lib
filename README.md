@@ -28,6 +28,12 @@ pnpm exec dictpen-lib configure --features core,storage,media
 import { createFalconSDK } from "dictpen-lib/core";
 ```
 
+## 一套源码，多目标出包
+
+[七目标示例](examples/multi-framework/README.md)共享业务与页面，分别使用原厂 Falcon、固定修订的 GitHub 版 Falcon 和 OpenFalcon 构建链。按[构建指南](docs/multi-framework-build.md)设置工具链后运行 `pnpm exec dictpen-lib build . --all --node /path/to/node18`。身份、适配入口、附加依赖与输出目录按目标隔离，回执区分共享输入摘要和最终包摘要。
+
+原厂可选 [原生网络](docs/native-network.md) 提供 HTTPS 分块、TCP/UDP、TLS、mTLS、WSS 和 OpenSSL 常用接口。须显式开启 native 打包并提供 ABI 回执。`miniapp-device` 和 `stock-deploy` 仅在电脑端使用，不进入设备包。见[社区来源](docs/community-fusion.md)与[集成交接](docs/handoff-main.md)。
+
 ## 功能
 
 现有功能目录：

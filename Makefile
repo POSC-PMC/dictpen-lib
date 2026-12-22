@@ -3,9 +3,12 @@ include make/targets.mk
 
 BUILD_TARGETS := $(if $(strip $(TARGET)),$(TARGET),$(TARGETS))
 
-.PHONY: all clean compile-commands $(FEATURES)
+.PHONY: all clean compile-commands $(FEATURES) network
 
 all: $(FEATURES)
+
+network:
+	+@$(MAKE) -f make/native.mk FEATURE=network TARGET=$(TARGET) build
 
 $(FEATURES):
 	+@set -e; for target in $(BUILD_TARGETS); do \

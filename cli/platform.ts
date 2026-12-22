@@ -61,6 +61,7 @@ export async function bindFeatureEntries(
   staging: string,
   features: string[],
   target: string,
+  stagedEntries?: Record<string, string>,
 ) {
   const path = join(staging, "src/app.json");
   let app;
@@ -81,7 +82,9 @@ export async function bindFeatureEntries(
   for (const feature of features) {
     const key = "dictpen-lib/" + feature;
     if (Object.hasOwn(app.options.alias, key)) continue;
-    const entry = await featureEntry(sdk, feature, target);
+    const entry = stagedEntries
+      ? join(staging, "node_modules/dictpen-lib/features", stagedEntries[feature]!)
+      : await featureEntry(sdk, feature, target);
     if (!isAbsolute(entry)) throw new Error("Feature entry must be absolute.");
     app.options.alias[key] = entry.replaceAll("\\", "/");
   }

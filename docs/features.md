@@ -9,6 +9,7 @@
 | `features/core/`      | `createPenSDK`、`createCore`、`createViewport`、`createPageScope`、`createFalconSDK`、`SDKError` | 设备信息、布局、页面生命周期、内存暂存、诊断、时间和 Falcon 组合入口                                               |
 | `features/storage/`   | `createData`、`hashBytes`                                                                        | 应用私有逻辑卷、文件 CRUD、容量、临时文件、受限 SQLite；A6P 有对象参数 KV 覆盖                                     |
 | `features/http/`      | `createNetwork`、`createFalconTransport`、`createDataDownloadStore`                              | 精确来源请求、下载/上传、WebSocket、资源更新                                                                       |
+| `features/network/` | `request`、`createTcpSocket`、`createUdpSocket`、`createTlsSocket`、`createWebSocket` | [原生客户端](native-network.md)：流式 HTTPS、TCP/UDP、TLS、mTLS、WSS 与 OpenSSL 常用接口；独立于纯 JS http |
 | `features/camera/`    | `createCamera`                                                                                   | 相机端口的权限/取消/销毁外观；没有端口时报 `ENOTSUP`                                                               |
 | `features/media/`     | `createMedia`                                                                                    | 键盘、扫描、音视频、录音、剪贴板、提示音、电量/网络事件                                                            |
 | `features/power/`     | `createPower`                                                                                    | 只返回 0–100 的显式电量读取                                                                                        |

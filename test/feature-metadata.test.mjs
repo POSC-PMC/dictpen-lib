@@ -14,7 +14,7 @@ test("upstream and PM features declare native requirements beside their modules"
   for (const name of ["core", "pm", "buffer", "querystring", "storage"]) {
     assert.equal((await inspect(resolve("."), name)).native, false);
   }
-  for (const name of ["helloworld", "os"])
+  for (const name of ["helloworld", "os", "network"])
     assert.equal((await inspect(resolve("."), name)).native, true);
 });
 
