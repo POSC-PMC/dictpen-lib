@@ -46,6 +46,7 @@ test("missing logical size is diagnostic ENOTSUP and never borrows a model or gl
   globalThis.$falcon = { env: { deviceWidth: 936, deviceHeight: 280 } };
   try {
     for (const sdk of [createCore(), createPenSDK({ falcon: { env: { deviceWidth: 560 } } }), createCore({ falcon: { get env() { throw Error("private"); } } })]) {
+      assert.equal(sdk.supports("device.logicalSize"), false);
       assert.throws(() => sdk.device.logicalSize(), error => error.code === "ENOTSUP" && /logical viewport/i.test(error.message) && !/private/.test(error.message));
     }
   } finally {

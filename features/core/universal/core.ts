@@ -288,11 +288,12 @@ export function createCore(options = {}) {
     ? options.storageModule
     : falcon && falcon.jsapi && falcon.jsapi.storage;
   const diagnostic = [];
+  const readLogicalSize = () => logicalDimensions(() => falcon && falcon.env, "falcon.env") ||
+    logicalDimensions(() => legacy && legacy.env, "fs.env");
   return {
     device: {
       logicalSize() {
-        const size = logicalDimensions(() => falcon && falcon.env, "falcon.env") ||
-          logicalDimensions(() => legacy && legacy.env, "fs.env");
+        const size = readLogicalSize();
         if (!size) fail("ENOTSUP", "Logical viewport unavailable: host must report a complete width/height pair");
         return size;
       },
@@ -331,8 +332,9 @@ export function createCore(options = {}) {
           return !!storage && typeof storage.getStorage === "function";
         case "kv.flush":
           return !!storage && typeof storage.setStorage === "function";
-        case "device.info":
         case "device.logicalSize":
+          return readLogicalSize() !== null;
+        case "device.info":
         case "layout.viewport":
         case "page.scope":
         case "page.listen":

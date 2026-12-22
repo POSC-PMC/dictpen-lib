@@ -158,11 +158,11 @@ export function createMiniappDeviceTools(options: MiniappDeviceOptions = {}) {
         : typeof value === "string"
           ? value.slice(0, authLimit)
           : "";
-    if (
-      /login with ['"]?adb shell auth|device unauthorized|unauthorized device/i.test(
-        prefix(result.stdout) + prefix(result.stderr),
-      )
-    )
+    // Inventory rows describe independent serials, not a failure of the selected device.
+    const out = prefix(result.stdout);
+    const inventory = args[0] === "devices" && /^List of devices attached\s*$/m.test(out);
+    const auth = /login with ['"]?adb shell auth|device unauthorized|unauthorized device/i;
+    if (auth.test(prefix(result.stderr)) || (!inventory && auth.test(out)))
       return error("EAUTH", "Device requires interactive authentication");
     const code = (result.error as NodeJS.ErrnoException | undefined)?.code;
     if (result.error)
@@ -319,9 +319,12 @@ export function createMiniappDeviceTools(options: MiniappDeviceOptions = {}) {
       let created = false,
         authenticated = true;
       try {
-        shell(["mkdir", directory]);
+        shell(["mkdir", "-m", "700", directory]);
         created = true;
-        shell([evidence.executable, "capture", file]);
+        const receipt = shell([evidence.executable, "capture", file]);
+        // Some stock CLIs exit zero even when the service reports a failed capture.
+        if ([receipt.stdout, receipt.stderr].some((s) => /"ret"\s*:(?!\s*0\s*[,}])/.test(s)))
+          return error("EIO", "Screenshot capture failed");
         const read = (destination: string) => {
           ready(serial);
           // Older stock adbd can reject exec-out. Pull has no PTY text conversion.

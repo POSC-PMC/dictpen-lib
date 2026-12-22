@@ -154,6 +154,15 @@ test("auth and malformed enumeration remain distinct from empty device lists", (
   );
 });
 
+test("an unauthorized peer does not hide the inventory or block the selected ready serial", () => {
+  const { tools } = fixture({
+    devices: () => output(`List of devices attached\n${serial} device\nother-device unauthorized\n`),
+  });
+  assert.deepEqual(tools.listDevices().map(({ state }) => state), ["device", "unauthorized"]);
+  assert.equal(tools.device(serial).profile().system, "Linux");
+  assert.throws(() => tools.device("other-device"), failure("EAUTH"));
+});
+
 test("CLI help is an evidence receipt and paths are POSIX quoted, never an OpenFalcon fallback", () => {
   const { tools, calls } = fixture({
     shell: (script) =>
@@ -178,6 +187,7 @@ test("capture requires diagnostic scratch opt-in, verified CLI syntax, unique di
       scripts.push(script);
       if (script.includes("command -v")) return output("/usr/bin/miniapp_cli\n");
       if (script.includes("'--help'")) return output("Usage:\n miniapp_cli capture {path}\n");
+      if (script.includes("'capture'")) return output('capture:\r\r\n{"ret": 0}\r\r\n');
       return output();
     },
   });
@@ -192,6 +202,7 @@ test("capture requires diagnostic scratch opt-in, verified CLI syntax, unique di
   assert.match(first.sha256, /^[a-f0-9]{64}$/);
   const dirs = scripts.filter((script) => script.startsWith("'mkdir' "));
   assert.equal(dirs.length, 2);
+  assert.ok(dirs.every((script) => script.startsWith("'mkdir' '-m' '700' ")));
   assert.notEqual(dirs[0], dirs[1]);
   const pulls = calls.filter((call) => call.args[2] === "pull");
   assert.equal(pulls.length, 4);
@@ -200,6 +211,20 @@ test("capture requires diagnostic scratch opt-in, verified CLI syntax, unique di
   assert.equal(scripts.filter((script) => script.startsWith("'rm' ")).length, 2);
   assert.equal(scripts.filter((script) => script.startsWith("'rmdir' ")).length, 2);
   assert.equal(second.cleanup, "complete");
+});
+
+test("capture rejects a negative CLI receipt even when adb exits successfully", () => {
+  const { tools, calls } = fixture({
+    shell(script) {
+      if (script.includes("command -v")) return output("/bin/miniapp_cli\n");
+      if (script.includes("'--help'")) return output("Usage:\n miniapp_cli capture {path}\n");
+      if (script.includes("'capture'")) return output('capture:\r\r\n{"ret": -1, "error": "private"}\r\r\n');
+      return output();
+    },
+  });
+  assert.throws(() => tools.device(serial).capture({diagnosticScratch: true}), failure("EIO"));
+  assert.ok(!calls.some(({ args }) => args[2] === "pull"));
+  assert.ok(calls.some(({ args }) => args.at(-1).startsWith("'rmdir' ")));
 });
 
 test("capture rejects unsupported help before writes and removes temporary files on unstable bytes", () => {
